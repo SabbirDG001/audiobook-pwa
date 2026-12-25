@@ -5,17 +5,17 @@ import { DRIVE_KEY } from './config';
 import { db } from './db';
 import { DriveError, fetchMedia, getFolderName, parseFolderLink } from './drive';
 import { fixProgress, refreshBooks, removeSource as detachSource } from './library';
-import { createPlayer } from './player';
+import { createPlayer, type PlayerState } from './player';
 import { scanSource } from './scan';
 import type { Book, Progress, Source } from './types';
 
 export type State = {
-  ready: boolean; online: boolean; sources: Source[]; books: Book[]; progress: Map<string, Progress>; favourites: Set<string>;
+  ready: boolean; failed: boolean; adding: boolean; addProblem: string; online: boolean; sources: Source[]; books: Book[]; progress: Map<string, Progress>; favourites: Set<string>;
   saved: Set<string>; durations: Map<string, number>; covers: Map<string, string>; jobs: Job[]; checking: Set<string>; problems: Map<string, string>;
   speed: number; currentBookId?: string;
 };
 let state: State = {
-  ready: false, online: navigator.onLine, sources: [], books: [], progress: new Map(), favourites: new Set(), saved: new Set(), durations: new Map(),
+  ready: false, failed: false, adding: false, addProblem: '', online: navigator.onLine, sources: [], books: [], progress: new Map(), favourites: new Set(), saved: new Set(), durations: new Map(),
   covers: new Map(), jobs: [], checking: new Set(), problems: new Map(), speed: 1,
 };
 const listeners = new Set<() => void>();
@@ -32,12 +32,13 @@ const helpFor = (e: unknown) => e instanceof DriveError ? e.help : 'Something we
 export const audio = new Audio();
 export const player = createPlayer({
   audio, blob: id => audioStore.blob(id), fetchPart: (p, signal) => fetchPart(p, undefined, signal),
+  canPlay: p => state.online || state.saved.has(p.id),
   onProgress(p) { set({ progress: new Map(state.progress).set(p.bookId, p) }); void db.progress.put(p); },
   onDuration(id, seconds) { if (state.durations.get(id) !== seconds) { set({ durations: new Map(state.durations).set(id, seconds) }); void db.durations.put({ id, seconds }); } },
 });
 export const usePlayer = () => useSyncExternalStore(player.subscribe, player.getState);
 
-const downloads = createDownloader({ store: audioStore, onSaved: id => set({ saved: new Set(state.saved).add(id) }) });
+const downloads = createDownloader({ store: audioStore, onSaved: id => { set({ saved: new Set(state.saved).add(id) }); player.partSaved(id); } });
 downloads.subscribe(jobs => set({ jobs }));
 
 const findBook = (id: string) => state.books.find(b => b.id === id);
@@ -48,15 +49,21 @@ export function placeOf(s: State, book: Book): { index: number; seconds: number 
   const { partIndex, seconds } = fixProgress(p, book);
   return { index: partIndex, seconds };
 }
+/** The player's place in a book, or the saved one when the player holds something else. */
+export function livePlace(s: State, now: PlayerState, book: Book): { index: number; seconds: number; live: boolean } {
+  const id = now.book?.id === book.id && now.book.parts[now.index]?.id;
+  return id && book.parts[now.index]?.id === id ? { index: now.index, seconds: now.seconds, live: true } : { ...placeOf(s, book), live: false };
+}
 const saveSettings = () => db.settings.put({ id: 'app', speed: state.speed, currentBookId: state.currentBookId });
 
 async function setBooks(books: Book[]) {
   const progress = new Map(state.progress);
   for (const b of books) { const p = progress.get(b.id); if (p) progress.set(b.id, fixProgress(p, b)); }
   set({ books, progress });
-  await db.books.replace(books);
   const playing = player.getState().book, still = playing && findBook(playing.id);
-  if (still) player.updateBook(still); else if (playing) player.stop();
+  if (!still) { if (playing) player.stop(); }
+  else if (!player.updateBook(still)) { const { index, seconds } = placeOf(state, still); void player.prepare(still, index, seconds); }
+  await db.books.replace(books);
   void loadCovers();
 }
 /** Deletes saved audio that no book uses any more. */
@@ -66,10 +73,15 @@ async function tidyAudio() {
   await audioStore.remove(extra);
   set({ saved: new Set([...state.saved].filter(id => used.has(id))) });
 }
-let loadingCovers = false;
+let loadingCovers = false, moreCovers = false;
 async function loadCovers() {
+  moreCovers = true;
   if (loadingCovers) return;
   loadingCovers = true;
+  while (moreCovers) { moreCovers = false; await loadMissingCovers(); }
+  loadingCovers = false;
+}
+async function loadMissingCovers() {
   for (const b of state.books) {
     if (!b.coverId || state.covers.has(b.id)) continue;
     try {
@@ -77,7 +89,10 @@ async function loadCovers() {
       if (blob.type.startsWith('image/') && blob.size <= MAX_COVER_BYTES) await setCover(b.id, blob);
     } catch { /* the drawn cover stays, and the next check tries again */ }
   }
-  loadingCovers = false;
+}
+/** Checks folders that were never read, and quietly those not checked for a day. */
+async function checkFolders() {
+  if (state.online) for (const s of state.sources) if (Date.now() - s.checkedAt > DAY) await actions.refreshSource(s.id, s.checkedAt > 0);
 }
 async function setCover(bookId: string, blob: Blob) {
   await db.covers.put({ id: bookId, blob });
@@ -87,24 +102,33 @@ async function setCover(bookId: string, blob: Blob) {
 
 const backupData = (): BackupData => ({ sources: state.sources, progress: [...state.progress.values()], favourites: [...state.favourites] });
 
-export const actions = {
-  /** Resolves to a message when it did not work. */
-  async addSource(link: string, name: string): Promise<string | null> {
-    const ref = parseFolderLink(link);
-    if (!link.trim()) return 'Paste a folder link first.';
-    if (!ref) return 'That is not a Drive folder link. Open the folder in Drive, tap Share, then Copy link.';
+async function addSource(link: string, name: string): Promise<string | null> {
+  const ref = parseFolderLink(link);
+  if (!link.trim()) return 'Paste a folder link first.';
+  if (!ref) return 'That is not a Drive folder link. Open the folder in Drive, tap Share, then Copy link.';
+  if (state.sources.some(s => s.ref.id === ref.id)) return 'You already added this folder.';
+  if (!DRIVE_KEY) return 'This copy of the app was built without a Google key, so it cannot read Drive.';
+  if (!state.online) return 'No internet. Connect, then try again.';
+  try {
+    const source: Source = { id: crypto.randomUUID(), name: name.trim() || await getFolderName(ref), ref, checkedAt: Date.now() };
+    const scanned = await scanSource(source);
+    if (!scanned.length) return 'No audio found in this folder. Check that it holds audio files, or folders with audio files.';
+    const books = await refreshBooks(() => state.books, source.id, async () => scanned, async () => state.saved);
     if (state.sources.some(s => s.ref.id === ref.id)) return 'You already added this folder.';
-    if (!DRIVE_KEY) return 'This copy of the app was built without a Google key, so it cannot read Drive.';
-    if (!state.online) return 'No internet. Connect, then try again.';
-    try {
-      const source: Source = { id: crypto.randomUUID(), name: name.trim() || await getFolderName(ref), ref, checkedAt: Date.now() };
-      const scanned = await scanSource(source);
-      if (!scanned.length) return 'No audio found in this folder. Check that it holds audio files, or folders with audio files.';
-      const books = await refreshBooks(() => state.books, source.id, async () => scanned, async () => state.saved);
-      set({ sources: [...state.sources, source] });
-      await db.sources.put(source); await setBooks(books);
-      return null;
-    } catch (e) { return helpFor(e); }
+    set({ sources: [...state.sources, source] });
+    await Promise.all([setBooks(books), db.sources.put(source)]);
+    return null;
+  } catch (e) { return helpFor(e); }
+}
+
+export const actions = {
+  /** True when it worked, else the reason is in `addProblem`. Kept here, so it survives a change of screen. */
+  async addSource(link: string, name: string): Promise<boolean> {
+    if (state.adding) return false;
+    set({ adding: true, addProblem: '' });
+    const addProblem = await addSource(link, name) ?? '';
+    set({ adding: false, addProblem });
+    return !addProblem;
   },
   async refreshSource(id: string, quiet = false) {
     const source = state.sources.find(s => s.id === id);
@@ -115,7 +139,7 @@ export const actions = {
       if (state.sources.some(s => s.id === id)) {
         const checked = { ...source, checkedAt: Date.now() };
         set({ sources: state.sources.map(s => s.id === id ? checked : s) });
-        await db.sources.put(checked); await setBooks(books);
+        await setBooks(books); await db.sources.put(checked); await tidyAudio();
       }
     } catch (e) { if (!quiet) set({ problems: new Map(state.problems).set(id, helpFor(e)) }); }
     const checking = new Set(state.checking); checking.delete(id); set({ checking });
@@ -125,7 +149,7 @@ export const actions = {
     const left = byId(books);
     for (const b of state.books) if (!left.get(b.id)?.sourceIds.length) downloads.stop(b.id);
     set({ sources: state.sources.filter(s => s.id !== id), problems: without(state.problems, id) });
-    await db.sources.remove(id); await setBooks(books); await tidyAudio();
+    await setBooks(books); await db.sources.remove(id); await tidyAudio();
   },
   toggleFavourite(bookId: string) {
     const favourites = new Set(state.favourites), on = !favourites.delete(bookId);
@@ -145,7 +169,9 @@ export const actions = {
     const ids = book.parts.map(p => p.id);
     await audioStore.remove(ids);
     const saved = new Set(state.saved); ids.forEach(id => saved.delete(id)); set({ saved });
+    // What is gone from Drive lived only in the download.
     if (!book.sourceIds.length) await setBooks(state.books.filter(b => b.id !== bookId));
+    else if (book.parts.some(p => p.gone)) await setBooks(state.books.map(b => b.id === bookId ? { ...b, parts: b.parts.filter(p => !p.gone) } : b));
   },
   /** Must run inside the tap: it starts the audio. */
   start(bookId: string, index?: number) {
@@ -172,25 +198,33 @@ export const actions = {
     set({ covers: without(state.covers, bookId) });
   },
   makeBackup: () => makeBackup(backupData()),
-  /** Resolves to a message when the file is not a backup. Nothing changes in that case. */
-  async restoreBackup(text: string): Promise<string | null> {
+  /** Nothing changes when the file is not a backup. */
+  async restoreBackup(text: string): Promise<{ ok: boolean; message: string }> {
     let file: BackupData;
-    try { file = readBackup(text); } catch (e) { return (e as Error).message; }
+    try { file = readBackup(text); } catch (e) { return { ok: false, message: (e as Error).message }; }
+    // Marked as never read, so a scan that fails now is tried again at the next start.
+    file.sources.forEach(s => { s.checkedAt = 0; });
     const known = new Set(state.sources.map(s => s.id)), merged = mergeBackup(backupData(), file);
     const progress = new Map(merged.progress.map(p => [p.bookId, p]));
     for (const b of state.books) { const p = progress.get(b.id); if (p) progress.set(b.id, fixProgress(p, b)); }
     set({ sources: merged.sources, favourites: new Set(merged.favourites), progress });
     await Promise.all([db.sources.replace(merged.sources), db.progress.replace([...progress.values()]), db.favourites.replace(merged.favourites.map(id => ({ id })))]);
-    for (const s of merged.sources) if (!known.has(s.id)) await actions.refreshSource(s.id);
-    return null;
+    const added = merged.sources.filter(s => !known.has(s.id));
+    for (const s of added) await actions.refreshSource(s.id);
+    if (added.some(s => state.problems.has(s.id))) return { ok: false, message: 'Your favourites and places are back, but a folder could not be read. See the note next to it.' };
+    return { ok: true, message: 'Restored. Your folders, favourites and places are back.' };
   },
   setSpeed(speed: number) { player.setSpeed(speed); set({ speed }); void saveSettings(); },
 };
 
 export async function boot() {
+  const update = () => { set({ online: navigator.onLine }); if (state.ready) void checkFolders(); };
+  addEventListener('online', update); addEventListener('offline', update);
+  addEventListener('pagehide', () => player.flush());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) player.flush(); });
   try {
     const [sources, books, progress, favourites, durations, covers, settings, saved] = await Promise.all([
-      db.sources.all(), db.books.all(), db.progress.all(), db.favourites.all(), db.durations.all(), db.covers.all(), db.settings.get('app'), audioStore.savedIds()]);
+      db.sources.all(), db.books.all(), db.progress.all(), db.favourites.all(), db.durations.all(), db.covers.all(), db.settings.get('app'), audioStore.savedIds().catch(() => new Set<string>())]);
     set({
       sources, books, progress: new Map(progress.map(p => [p.bookId, p])), favourites: new Set(favourites.map(f => f.id)), saved,
       durations: new Map(durations.map(d => [d.id, d.seconds])), covers: new Map(covers.map(c => [c.id, URL.createObjectURL(c.blob)])),
@@ -199,11 +233,8 @@ export async function boot() {
     player.setSpeed(state.speed);
     const book = state.currentBookId && findBook(state.currentBookId);
     if (book && !state.progress.get(book.id)?.done) { const { index, seconds } = placeOf(state, book); void player.prepare(book, index, seconds); }
-  } finally { set({ ready: true }); }
-
-  const update = () => set({ online: navigator.onLine });
-  addEventListener('online', update); addEventListener('offline', update);
-  addEventListener('pagehide', () => player.flush());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) player.flush(); });
-  if (state.online) for (const s of state.sources) if (Date.now() - s.checkedAt > DAY) await actions.refreshSource(s.id, true);
+  } catch { return set({ failed: true }); } // An empty library here would invite overwriting the real one.
+  set({ ready: true });
+  await checkFolders();
+  if (state.online) await loadCovers();
 }

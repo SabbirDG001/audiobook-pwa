@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { audioStore } from '../audioStore';
 import { actions, useStore } from '../store';
 import { size } from './format';
-import { Cover, IconButton, Tip } from './parts';
+import { ConfirmRemove, Cover, IconButton, Tip } from './parts';
 import { go } from './route';
 
 export function Downloads() {
-  const s = useStore(), [free, setFree] = useState(0);
+  const s = useStore(), [free, setFree] = useState(0), [asking, setAsking] = useState('');
   useEffect(() => { void audioStore.usage().then(u => setFree(u.available - u.used)); }, [s.saved]);
   const rows = s.books.map(book => {
     const parts = book.parts.filter(p => s.saved.has(p.id));
@@ -24,7 +24,8 @@ export function Downloads() {
         {job && job.state !== 'failed' && <span className="meter thin"><i style={{ width: `${(count + (job.total ? job.bytes / job.total : 0)) / book.parts.length * 100}%` }} /></span>}
         {job?.message && <span className="err">{job.message}</span>}</button>
       <span className="end">{job?.state === 'failed' && <IconButton name="check" label={`Try downloading ${book.title} again`} onClick={() => actions.retryDownload(book.id)} />}
-        <IconButton name="bin" label={`Remove download of ${book.title}`} onClick={() => void actions.removeDownload(book.id)} /></span>
+        <IconButton name="bin" label={`Remove download of ${book.title}`} aria-expanded={asking === book.id} onClick={() => setAsking(asking === book.id ? '' : book.id)} /></span>
+      {asking === book.id && <ConfirmRemove book={book} onDone={() => setAsking('')} />}
     </div></li>)}</ul> : <div className="empty"><h2>Nothing downloaded yet</h2><p>Open a book and tap Download book to listen without internet.</p></div>}
   </>;
 }

@@ -6,7 +6,7 @@ export type Sleep = { kind: 'off' } | { kind: 'part' } | { kind: 'time'; left: n
 export type PlayerState = { book?: Book; index: number; seconds: number; duration: number; playing: boolean; loading: boolean; speed: number; sleep: Sleep; error?: string };
 type Deps = {
   audio: HTMLAudioElement; blob: (id: string) => Promise<Blob | null>; fetchPart: (p: Part, s: AbortSignal) => Promise<Blob>;
-  onProgress: (p: Progress) => void; onDuration: (partId: string, seconds: number) => void;
+  canPlay?: (p: Part) => boolean; onProgress: (p: Progress) => void; onDuration: (partId: string, seconds: number) => void;
 };
 const FETCH_NEXT_AT = 180, SAVE_EVERY = 5, RETRY_AFTER = 30;
 
@@ -15,7 +15,7 @@ const FETCH_NEXT_AT = 180, SAVE_EVERY = 5, RETRY_AFTER = 30;
  * `ended` changes the source and calls play() in the same tick, so the next part's
  * address is worked out before it is needed.
  */
-export function createPlayer({ audio, blob, fetchPart, onProgress, onDuration }: Deps) {
+export function createPlayer({ audio, blob, fetchPart, canPlay = () => true, onProgress, onDuration }: Deps) {
   let state: PlayerState = { index: 0, seconds: 0, duration: 0, playing: false, loading: false, speed: 1, sleep: { kind: 'off' } };
   const listeners = new Set<() => void>();
   let loaded = false, wanted = false, turn = 0, currentUrl = '', seekTo = 0, lastTime = 0, lastSaved = 0;
@@ -54,9 +54,20 @@ export function createPlayer({ audio, blob, fetchPart, onProgress, onDuration }:
     try {
       const url = await findUrl(p, opening.signal);
       if (mine !== turn) return free(url);
-      load(url, seconds);
+      load(url, state.seconds);
       if (wanted) playNow();
     } catch { if (mine === turn) fail(); }
+  }
+  /** A stream broke. The part may have been saved since it started. */
+  async function recover() {
+    const mine = turn, p = part(); save();
+    if (!p || currentUrl.startsWith('blob:')) return fail();
+    loaded = false; set({ loading: true });
+    const saved = await blob(p.id).catch(() => null);
+    if (mine !== turn) return;
+    if (!saved) return fail();
+    load(URL.createObjectURL(saved), state.seconds);
+    if (wanted) playNow(); else set({ playing: false, loading: false });
   }
   function fail() {
     loaded = wanted = false;
@@ -115,7 +126,7 @@ export function createPlayer({ audio, blob, fetchPart, onProgress, onDuration }:
     if (!stop) playNow();
     save();
   });
-  audio.addEventListener('error', () => { if (loaded) { save(); fail(); } });
+  audio.addEventListener('error', () => { if (loaded) void recover(); });
 
   function describe() {
     if (!('mediaSession' in navigator) || !state.book) return;
@@ -153,7 +164,8 @@ export function createPlayer({ audio, blob, fetchPart, onProgress, onDuration }:
     },
     skip(by: number) { api.seek(state.seconds + by); },
     go(index: number) {
-      if (!state.book?.parts[index]) return;
+      const to = state.book?.parts[index];
+      if (!state.book || !to || !canPlay(to)) return;
       if (state.playing) api.start(state.book, index, 0);
       else void api.prepare(state.book, index, 0).then(() => save());
     },
@@ -161,11 +173,17 @@ export function createPlayer({ audio, blob, fetchPart, onProgress, onDuration }:
     setSleep(sleep: Sleep) { set({ sleep }); },
     /** Saves the place now, for when the app is being closed. */
     flush() { if (state.playing) save(); },
-    updateBook(book: Book) {
+    /** False when the current part is not in the book any more. */
+    updateBook(book: Book): boolean {
       const index = book.parts.findIndex(p => p.id === part()?.id);
-      if (book.id !== state.book?.id || index < 0) return;
+      if (book.id !== state.book?.id || index < 0) return false;
       set({ book, index });
       if (next && next.id !== book.parts[index + 1]?.id) dropNext();
+      return true;
+    },
+    /** A paused stream changes to the copy that was just saved, so that it also plays without internet. */
+    partSaved(id: string) {
+      if (state.book && part()?.id === id && loaded && audio.paused && !wanted && !currentUrl.startsWith('blob:')) void api.prepare(state.book, state.index, state.seconds);
     },
     stop() {
       turn++; opening.abort(); dropNext(); loaded = wanted = false; audio.pause(); audio.removeAttribute('src'); audio.load(); free(currentUrl); currentUrl = '';

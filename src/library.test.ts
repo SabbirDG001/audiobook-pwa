@@ -74,3 +74,18 @@ describe('partFill', () => {
   test('shows no guess for the current part when its length is unknown', () => expect(partFill(b, progress(), new Map()).map(p => p.percent)).toEqual([100, 0, 0]));
   test('a finished book is full', () => expect(partFill(b, progress({ done: true }), new Map()).map(p => p.percent)).toEqual([100, 100, 100]));
 });
+
+describe('files replaced in Drive', () => {
+  const part = (id: string, name: string) => ({ id, name, size: 1, mimeType: 'audio/mpeg' });
+  const of = (...l: [string, string][]) => book('a', { parts: l.map(x => part(...x)) });
+  const merged = (before: Book, now: Book, saved: string[]) => mergeScan([before], 's', [now], new Set(saved))[0]!.parts.map(p => p.id);
+  test('a saved WAV gives way to its new MP3', () => expect(merged(of(['w1', 'Part 1.wav'], ['w2', 'Part 2.wav']), of(['m1', 'Part 1.mp3'], ['m2', 'Part 2.mp3']), ['w1', 'w2'])).toEqual(['m1', 'm2']));
+  test('also when both were there for a while', () => expect(merged(of(['m1', 'Part 1.mp3'], ['w1', 'Part 1.wav'], ['m2', 'Part 2.mp3'], ['w2', 'Part 2.wav']), of(['m1', 'Part 1.mp3'], ['m2', 'Part 2.mp3']), ['w1', 'w2'])).toEqual(['m1', 'm2']));
+  const discs = of(['a1', '1.mp3'], ['a2', '2.mp3'], ['c1', '1.mp3'], ['c2', '2.mp3']);
+  test('discs keep their order when a track is replaced', () => expect(merged(discs, of(['a1', '1.mp3'], ['n2', '2.mp3'], ['c1', '1.mp3'], ['c2', '2.mp3']), ['a1', 'a2', 'c1', 'c2'])).toEqual(['a1', 'n2', 'c1', 'c2']));
+  test('a saved track that is gone stays in its place', () => {
+    const now = of(['a1', '1.mp3'], ['c1', '1.mp3'], ['c2', '2.mp3']);
+    expect(merged(discs, now, ['a2'])).toEqual(['a1', 'a2', 'c1', 'c2']);
+    expect(mergeScan([discs], 's', [now], new Set(['a2']))[0]!.parts.filter(p => p.gone).map(p => p.id)).toEqual(['a2']);
+  });
+});

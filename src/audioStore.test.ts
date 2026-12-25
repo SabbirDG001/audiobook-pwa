@@ -73,3 +73,16 @@ test('losing the internet pauses, and coming back resumes', async () => {
   await until(() => expect(s.jobs()[0]?.state).toBe('paused'));
   online = true; s.back(); await until(() => expect(s.saved).toEqual(['a']));
 });
+test('a part stopped while it is being written is not kept', async () => {
+  const cache = await caches.open('audiobook-pwa-audio'), stop = new AbortController(), put = cache.put.bind(cache);
+  const spy = vi.spyOn(cache, 'put').mockImplementationOnce(async (k, r) => { stop.abort(); await put(k, r); });
+  await expect(audioStore.save(part('p1'), undefined, stop.signal)).rejects.toThrow(); spy.mockRestore();
+  expect((await audioStore.savedIds()).size).toBe(0);
+});
+test('stopping while waiting to try again lets the next book start', async () => {
+  let waiting = false; const saved: string[] = [];
+  fetcher.mockImplementation(async u => { if (String(u).includes('/bad?')) throw new TypeError('x'); return new Response('abcd'); });
+  const d = createDownloader({ store: audioStore, wait: () => { waiting = true; return new Promise(() => {}); }, online: () => true, onOnline: () => {}, onSaved: id => saved.push(id) });
+  d.add(book('x', part('bad'))); await until(() => expect(waiting).toBe(true)); d.stop('x'); d.add(book('y', part('d')));
+  await until(() => expect(saved).toEqual(['d']));
+});

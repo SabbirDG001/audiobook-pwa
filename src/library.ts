@@ -1,4 +1,4 @@
-import type { Book, Progress } from './types';
+import type { Book, Part, Progress } from './types';
 
 const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 const byTitle = (books: Book[]) => books.sort((a, b) => compare(a.title, b.title));
@@ -11,13 +11,28 @@ function detach(book: Book, sourceId: string, keepIds: Set<string>): Book | null
   return parts.length ? { ...book, sourceIds, parts } : null;
 }
 
+const stem = (p: Part) => p.name.replace(/\.\w{2,4}$/, '').toLocaleLowerCase();
+
+/** The parts now in Drive, plus saved ones that are gone from it, each after the part it used to follow. */
+function mergeParts(before: Part[], now: Part[], savedIds: Set<string>): Part[] {
+  const known = new Set(before.map(p => p.id)), current = new Set(now.map(p => p.id)), parts = [...now];
+  before.forEach((p, i) => {
+    if (current.has(p.id) || !savedIds.has(p.id)) return;
+    // Same name, other file (WAV made into MP3): the new one takes its place.
+    const beside = [before[i - 1]?.id, before[i + 1]?.id];
+    if (now.some(n => stem(n) === stem(p) && (!known.has(n.id) || beside.includes(n.id)))) return;
+    const at = (x: Part) => parts.findIndex(y => y.id === x.id);
+    const previous = before.slice(0, i).findLast(x => at(x) >= 0), following = before.slice(i + 1).find(x => at(x) >= 0);
+    parts.splice(previous ? at(previous) + 1 : following ? at(following) : parts.length, 0, { ...p, gone: true });
+  });
+  return parts;
+}
+
 export function mergeScan(books: Book[], sourceId: string, scanned: Book[], savedIds: Set<string>): Book[] {
   const old = new Map(books.map(b => [b.id, b])), found = new Set(scanned.map(b => b.id));
   const fresh = scanned.map(b => {
     const before = old.get(b.id); if (!before) return b;
-    const now = new Set(b.parts.map(p => p.id));
-    const kept = before.parts.filter(p => !now.has(p.id) && savedIds.has(p.id));
-    return { ...b, genre: b.genre || before.genre, parts: [...b.parts, ...kept].sort(kept.length ? (x, y) => compare(x.name, y.name) : () => 0), sourceIds: [...new Set([...before.sourceIds, sourceId])] };
+    return { ...b, genre: b.genre || before.genre, parts: mergeParts(before.parts, b.parts, savedIds), sourceIds: [...new Set([...before.sourceIds, sourceId])] };
   });
   const rest = books.filter(b => !found.has(b.id)).map(b => b.sourceIds.includes(sourceId) ? detach(b, sourceId, savedIds) : b);
   return byTitle([...fresh, ...rest.filter(b => b !== null)]);

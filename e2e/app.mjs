@@ -86,6 +86,47 @@ const tests = {
     const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async n => (await (await caches.open(n)).keys()).map(r => r.url)))).flat());
     assert.ok(cached.length > 5 && !cached.some(u => u.includes('googleapis')));
   },
+  async 'a part that disappears never blanks the app'() {
+    const { page, fake } = await phone(); await addFolder(page, 'LIB', 'My books'); await button(page, /^Dracula/).click();
+    await button(page, 'Download Part 1').first().click(); await page.getByRole('img', { name: 'Downloaded' }).waitFor();
+    await button(page, /^Part 10/).click(); await button(page.getByRole('dialog'), 'Pause').click(); await page.goBack();
+    fake.folders.get('B1').items = fake.folders.get('B1').items.filter(f => f.id !== 'b1p10');
+    await button(page, 'Folders').click(); await button(page, 'Check My books for new books').click(); await page.getByText('checked today').waitFor();
+    await button(page, 'Library').click(); await page.getByText('Part 2 of 2').first().waitFor(); await button(page, /^Dracula/).click(); await button(page, 'Resume Part 2').waitFor();
+    await button(page, 'Folders').click(); await button(page, 'Remove My books').click(); await button(page, 'Remove, keep downloads').click();
+    await button(page, 'Library').click(); await page.getByText('Part 1 of 1').first().waitFor(); await button(page, /^Dracula/).click(); await button(page, 'Resume Part 1').waitFor();
+    await button(page, 'Remove download').click(); await page.getByText('cannot download it again').waitFor(); await button(page, 'Remove now').click();
+    await page.getByRole('heading', { name: 'Add a folder to fill your library' }).waitFor();
+  },
+  async 'saved after opening, then no internet'() {
+    const { page, fake, context } = await phone(); await addFolder(page, 'LIB', 'My books');
+    await button(page, /^Dracula/).click(); await button(page, /^Part 2/).click(); await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.3); await button(page.getByRole('dialog'), 'Pause').click(); await page.goBack();
+    await page.goto(BASE); await page.reload(); await button(page, 'Resume').waitFor(); await button(page, /^Dracula/).click(); await button(page, 'Download book').click(); await button(page, 'Remove download').waitFor();
+    fake.down = true; await context.setOffline(true); await button(page, 'Resume Part 2').click();
+    const player = page.getByRole('dialog', { name: 'Player' }); await button(player, 'Pause').waitFor(); await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.8); assert.equal(await page.getByRole('alert').filter({ hasText: 'could not be played' }).count(), 0);
+  },
+  async 'player opens after a reload, and All parts does not trap Back'() {
+    const { page } = await phone(); await addFolder(page, 'LIB', 'My books'); const player = page.getByRole('dialog', { name: 'Player' });
+    await button(page, /^Dracula/).click(); await button(page, 'Start listening').click(); await button(player, 'Pause').click(); await page.reload();
+    await button(page, 'Open player').last().click(); await player.waitFor();
+    await button(player, 'All parts').click(); await player.waitFor({ state: 'hidden' }); await button(page, 'Back').click();
+    await page.getByRole('heading', { name: 'Library' }).waitFor(); assert.ok(!await player.isVisible()); assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Library', 'focus follows the screen');
+  },
+  async 'a library that cannot be opened is not replaced'() {
+    const { page, context } = await phone(); await addFolder(page, 'LIB', 'My books'); await button(page, /^Dracula/).waitFor();
+    const bad = await context.newPage(); await bad.addInitScript(() => { indexedDB.open = () => { throw new Error('busy'); }; }); await bad.goto(BASE);
+    await bad.getByRole('heading', { name: 'Your library could not be opened' }).waitFor(); assert.equal(await bad.getByLabel('Google Drive folder link').count(), 0);
+    const cache = await context.newPage(); await cache.addInitScript(() => { const open = caches.open.bind(caches); caches.open = n => n.includes('audio') && !n.includes('precache') ? Promise.reject(new Error('busy')) : open(n); }); await cache.goto(BASE);
+    await button(cache, /^Dracula/).waitFor();
+  },
+  async 'a restore that cannot read Drive says so and tries again'() {
+    const old = await phone(); await addFolder(old.page, 'LIB', 'My books'); await button(old.page, 'Folders').click();
+    const wait = old.page.waitForEvent('download'); await button(old.page, 'Save backup').click(); const file = await (await wait).path();
+    const { page, fake } = await phone(), lib = fake.folders.get('LIB'); fake.folders.delete('LIB');
+    await page.getByLabel('Restore backup').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: await (await import('node:fs/promises')).readFile(file) });
+    await page.getByRole('heading', { name: 'Your folders could not be read' }).waitFor();
+    fake.folders.set('LIB', lib); await page.reload(); await button(page, /^Dracula/).waitFor(); await page.locator('.card img').waitFor();
+  },
   async 'small and dark phones'() {
     const small = await phone({ viewport: { width: 320, height: 568 } }); await addFolder(small.page, 'LIB', 'My books');
     await button(small.page, /^Dracula/).click(); await fits(small.page, 'small book'); await button(small.page, 'Start listening').click(); await button(small.page, 'Next part').waitFor();

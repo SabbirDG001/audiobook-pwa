@@ -4,7 +4,7 @@ import type { Sleep } from '../player';
 import { actions, canPlay, player, usePlayer, useStore } from '../store';
 import { partName, time } from './format';
 import { Art, colours, Favourite, Icon, IconButton, Strip } from './parts';
-import { back, go } from './route';
+import { back, leavePlayerFor } from './route';
 
 const SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2];
 const SLEEPS: [string, Sleep][] = [['Off', { kind: 'off' }], ['15 min', { kind: 'time', left: 900 }], ['30 min', { kind: 'time', left: 1800 }], ['1 hour', { kind: 'time', left: 3600 }], ['End of part', { kind: 'part' }]];
@@ -41,7 +41,7 @@ export function Player({ open }: { open: boolean }) {
       <div className="tools">
         <button type="button" className="btn" aria-expanded={panel === 'speed'} onClick={() => toggle('speed')}>Speed {s.speed}×</button>
         <button type="button" className="btn" aria-expanded={panel === 'sleep'} onClick={() => toggle('sleep')}>{sleepText}</button>
-        <button type="button" className="btn" onClick={() => go(`book-${book.id}`)}>All parts</button>
+        <button type="button" className="btn" onClick={() => leavePlayerFor(book.id)}>All parts</button>
       </div>
     </div></>}</dialog>;
 }

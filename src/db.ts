@@ -18,19 +18,25 @@ const open = () => opened ??= openDB<Schema>('audiobook-pwa', 1, {
     for (const t of ['sources', 'books', 'favourites', 'durations', 'covers', 'settings'] as const) d.createObjectStore(t, { keyPath: 'id' });
     d.createObjectStore('progress', { keyPath: 'bookId' });
   },
+  terminated() { opened = undefined; },
 });
+/** A phone can drop the database while the app is in the background, so a failed step runs once more on a new connection. */
+async function use<T>(step: (d: IDBPDatabase<Schema>) => Promise<T>): Promise<T> {
+  try { return await step(await open()); }
+  catch { opened = undefined; return step(await open()); }
+}
 export async function closeDb() { (await opened)?.close(); opened = undefined; }
 
 const table = <T extends Table>(name: T) => ({
-  all: async (): Promise<Schema[T]['value'][]> => (await open()).getAll(name),
-  get: async (id: string): Promise<Schema[T]['value'] | undefined> => (await open()).get(name, id),
-  put: async (value: Schema[T]['value']) => { await (await open()).put(name, value); },
-  remove: async (id: string) => { await (await open()).delete(name, id); },
+  all: (): Promise<Schema[T]['value'][]> => use(d => d.getAll(name)),
+  get: (id: string): Promise<Schema[T]['value'] | undefined> => use(d => d.get(name, id)),
+  put: (value: Schema[T]['value']) => use(async d => { await d.put(name, value); }),
+  remove: (id: string) => use(d => d.delete(name, id)),
   /** Swaps the whole table in one step, so a crash cannot leave half of it. */
-  replace: async (values: Schema[T]['value'][]) => {
-    const tx = (await open()).transaction(name, 'readwrite');
+  replace: (values: Schema[T]['value'][]) => use(async d => {
+    const tx = d.transaction(name, 'readwrite');
     await Promise.all([tx.store.clear(), ...values.map(v => tx.store.put(v)), tx.done]);
-  },
+  }),
 });
 export const db = {
   sources: table('sources'), books: table('books'), progress: table('progress'), favourites: table('favourites'),

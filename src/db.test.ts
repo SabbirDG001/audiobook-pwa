@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { closeDb, db } from './db';
 
 test('keeps values after the database is closed and opened again', async () => {
@@ -19,4 +19,15 @@ test('keeps values after the database is closed and opened again', async () => {
 test('put replaces and remove deletes', async () => {
   await db.favourites.put({ id: 'x' }); await db.favourites.put({ id: 'x' }); await db.favourites.remove('x');
   expect(await db.favourites.get('x')).toBeUndefined();
+});
+test('opens the database again after the phone dropped it', async () => {
+  const drop = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(() => { throw new DOMException('closing', 'InvalidStateError'); });
+  await db.favourites.put({ id: 'again' }); drop.mockRestore();
+  expect(await db.favourites.get('again')).toEqual({ id: 'again' });
+});
+test('a failed opening is not remembered', async () => {
+  await closeDb(); const real = indexedDB.open.bind(indexedDB);
+  await new Promise<void>(r => { const q = real('newer', 2); q.onsuccess = () => { q.result.close(); r(); }; });
+  const fail = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => real('newer', 1));
+  expect(await db.favourites.all()).toBeDefined(); fail.mockRestore();
 });

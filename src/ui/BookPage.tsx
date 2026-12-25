@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { findCover } from '../covers';
-import { actions, canPlay, placeOf, usePlayer, useStore } from '../store';
+import { actions, canPlay, livePlace, usePlayer, useStore } from '../store';
 import type { Book } from '../types';
 import { partName, size, time } from './format';
-import { Cover, Favourite, Icon, IconButton, openPlayer, Strip, Tip } from './parts';
+import { ConfirmRemove, Cover, Favourite, Icon, IconButton, openPlayer, Strip, Tip } from './parts';
 import { back } from './route';
 
 function FindCover({ book }: { book: Book }) {
@@ -26,8 +26,8 @@ function FindCover({ book }: { book: Book }) {
 }
 
 export function BookPage({ book }: { book: Book }) {
-  const s = useStore(), now = usePlayer(), live = now.book?.id === book.id, p = s.progress.get(book.id), started = !!p && !p.done;
-  const place = live ? now : placeOf(s, book), total = book.parts.reduce((n, x) => n + x.size, 0);
+  const s = useStore(), now = usePlayer(), [asking, setAsking] = useState(false), p = s.progress.get(book.id), started = !!p && !p.done;
+  const place = livePlace(s, now, book), { live } = place, total = book.parts.reduce((n, x) => n + x.size, 0);
   const saved = book.parts.filter(x => s.saved.has(x.id)).length, all = saved === book.parts.length, job = s.jobs.find(j => j.bookId === book.id);
   const from = s.sources.filter(x => book.sourceIds.includes(x.id)).map(x => x.name).join(', ');
   const play = (index?: number) => { actions.start(book.id, index); openPlayer(); };
@@ -41,9 +41,10 @@ export function BookPage({ book }: { book: Book }) {
         <button type="button" className="btn main" disabled={!canPlay(s, book, place.index)} onClick={() => play()}><Icon name="play" />{started ? `Resume ${partName(book.parts[place.index]!.name)}` : p?.done ? 'Listen again' : 'Start listening'}</button>
         {job?.state === 'failed' ? <button type="button" className="btn" onClick={() => actions.retryDownload(book.id)}><Icon name="get" />Try download again</button>
           : job ? <button type="button" className="btn" onClick={() => actions.stopDownload(book.id)}>Stop download, {saved} of {book.parts.length}</button>
-            : all ? <button type="button" className="btn" onClick={() => void actions.removeDownload(book.id)}><Icon name="bin" />Remove download</button>
+            : all ? <button type="button" className="btn" aria-expanded={asking} onClick={() => setAsking(!asking)}><Icon name="bin" />Remove download</button>
               : <button type="button" className="btn" disabled={!s.online} onClick={() => actions.download(book.id)}><Icon name="get" />Download {saved ? 'the rest' : 'book'}</button>}
       </div>
+      {asking && all && <ConfirmRemove book={book} onDone={() => setAsking(false)} />}
       {job?.message && <p className="err" role="alert">{job.message}</p>}
       {job && job.state !== 'failed' && <Tip>{job.state === 'paused' ? 'Paused. The download continues when the internet is back.' : 'Keep the app open until the download finishes.'}</Tip>}
       {!s.online && !all && <Tip>No internet. You can play the parts marked as downloaded.</Tip>}

@@ -1,4 +1,4 @@
-import { DriveError, fetchMedia, withRetry } from './drive';
+import { DriveError, fetchMedia, sleep, withRetry } from './drive';
 import type { Book, Part } from './types';
 
 const CACHE = 'audiobook-pwa-audio', SILENCE_MS = 60_000;
@@ -35,6 +35,7 @@ export const audioStore = {
   async save(part: Part, onBytes?: (n: number) => void, signal?: AbortSignal) {
     const blob = await fetchPart(part, onBytes, signal);
     await (await open()).put(keyOf(part.id), new Response(blob, { headers: { 'content-type': part.mimeType } }));
+    if (signal?.aborted) { await audioStore.remove([part.id]); signal.throwIfAborted(); }
   },
   async remove(partIds: string[]) { const c = await open(); await Promise.all(partIds.map(id => c.delete(keyOf(id)))); },
   async usage() { const e = await navigator.storage?.estimate?.().catch(() => undefined); return { used: e?.usage ?? 0, available: e?.quota ?? 0 }; },
@@ -48,7 +49,7 @@ type Deps = {
   online?: () => boolean; onOnline?: (fn: () => void) => void; wait?: (ms: number) => Promise<void>;
 };
 
-export function createDownloader({ store, onSaved, online = () => navigator.onLine, onOnline = fn => addEventListener('online', fn), wait }: Deps) {
+export function createDownloader({ store, onSaved, online = () => navigator.onLine, onOnline = fn => addEventListener('online', fn), wait = sleep }: Deps) {
   let entries: Entry[] = [], running = false;
   const listeners = new Set<(jobs: Job[]) => void>();
   const tell = () => { const jobs = entries.map(e => ({ ...e.job })); listeners.forEach(fn => fn(jobs)); };
@@ -56,7 +57,8 @@ export function createDownloader({ store, onSaved, online = () => navigator.onLi
   const drop = (e: Entry) => { entries = entries.filter(x => x !== e); tell(); };
 
   async function saveBook(e: Entry) {
-    const saved = await store.savedIds();
+    const saved = await store.savedIds(), { signal } = e.stop;
+    const waitOrStop = (ms: number) => new Promise<void>((ok, no) => { signal.addEventListener('abort', () => no(signal.reason), { once: true }); void wait(ms).then(ok); });
     while (e.parts.length && !e.stop.signal.aborted) {
       const part = e.parts[0]!;
       if (!saved.has(part.id)) {
@@ -65,7 +67,7 @@ export function createDownloader({ store, onSaved, online = () => navigator.onLi
         await withRetry(() => {
           e.stop.signal.throwIfAborted(); shown = 0;
           return store.save(part, n => { if (n - shown > 250_000) { shown = n; update(e, { bytes: n }); } }, e.stop.signal);
-        }, wait);
+        }, waitOrStop);
         onSaved(part.id);
       }
       e.parts.shift();

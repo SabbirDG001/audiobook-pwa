@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { drawnCover } from '../covers';
 import { filterBooks, type Filter } from '../library';
-import { actions, canPlay, placeOf, usePlayer, useStore, type State } from '../store';
+import { actions, canPlay, livePlace, placeOf, usePlayer, useStore, type State } from '../store';
 import type { Book } from '../types';
 import { time } from './format';
 import { Art, colours, Cover, Icon, openPlayer, Strip, Tip } from './parts';
@@ -17,7 +17,7 @@ export function status(s: State, book: Book): string {
 }
 
 function Continue({ book }: { book: Book }) {
-  const s = useStore(), now = usePlayer(), live = now.book?.id === book.id, place = live ? now : placeOf(s, book);
+  const s = useStore(), now = usePlayer(), place = livePlace(s, now, book), { live } = place;
   const length = s.durations.get(book.parts[place.index]!.id), playing = live && now.playing;
   return <div className="now" style={colours(book.title)}>
     <Art drawn={drawnCover(book.title)} />
@@ -47,6 +47,7 @@ export function Library() {
   // A genre or folder that is gone must not hide the whole library.
   const active = { ...filter, genre: genres.includes(filter.genre) ? filter.genre : '', sourceId: s.sources.some(x => x.id === filter.sourceId) ? filter.sourceId : '' };
   const books = filterBooks(s.books, active, { progress: s.progress, favourites: s.favourites, savedIds: s.saved });
+  const [problem] = s.problems.values();
   const current = s.books.find(b => b.id === s.currentBookId), listening = current && s.progress.get(current.id)?.done === false ? current : undefined;
   return <>
     <div className="top"><h1>Library</h1></div>
@@ -61,6 +62,7 @@ export function Library() {
     {books.length ? <div className="grid">{books.map(b => <Card key={b.id} book={b} />)}</div>
       : s.books.length ? <div className="empty"><h2>No books match</h2><p>Try another word or remove a filter.</p><button type="button" className="btn" onClick={() => change(ALL)}>Clear search and filters</button></div>
         : s.checking.size ? <div className="empty" role="status"><h2>Reading your folders…</h2></div>
+        : problem ? <div className="empty" role="alert"><h2>Your folders could not be read</h2><p>{problem}</p><button type="button" className="btn" onClick={() => go('folders')}>Go to Folders</button></div>
         : <div className="empty"><h2>No books yet</h2><p>Your folders have no audio right now. Add files in Drive, then check the folder again.</p><button type="button" className="btn" onClick={() => go('folders')}>Go to Folders</button></div>}
   </>;
 }

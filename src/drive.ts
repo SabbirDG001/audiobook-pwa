@@ -70,7 +70,7 @@ export const mediaUrl = (fileId: string) => `${DRIVE_FILES}/${fileId}?${new URLS
 
 export const fetchMedia = (ref: FolderRef, signal?: AbortSignal) => request(ref, { alt: 'media' }, `/${ref.id}`, signal);
 
-const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 export async function withRetry<T>(job: () => Promise<T>, wait: (ms: number) => Promise<void> = sleep): Promise<T> {
   for (let tries = 1; ; tries++) {
     try { return await job(); }

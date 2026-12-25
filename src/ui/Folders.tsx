@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { drawnCover } from '../covers';
 import { actions, useStore } from '../store';
 import { day } from './format';
@@ -8,13 +8,12 @@ import { go } from './route';
 const iphoneBrowser = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches;
 
 function AddFolder() {
-  const [link, setLink] = useState(''), [name, setName] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const { adding: busy, addProblem: error } = useStore(), [link, setLink] = useState(''), [name, setName] = useState(''), here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); if (busy) return;
-    setBusy(true); setError('');
-    const problem = await actions.addSource(link, name);
-    setBusy(false);
-    if (problem) setError(problem); else { setLink(''); setName(''); go('library'); }
+    e.preventDefault();
+    // Someone who moved on to another screen stays there.
+    if (await actions.addSource(link, name) && here.current) go('library');
   }
   return <form onSubmit={e => void submit(e)} noValidate>
     {iphoneBrowser && <Tip>Install the app first: tap Share, then Add to Home Screen. The installed app keeps its own library.</Tip>}
@@ -39,8 +38,8 @@ function Backup({ restoreOnly }: { restoreOnly?: boolean }) {
   async function restore(input: HTMLInputElement) {
     const file = input.files?.[0]; if (!file) return;
     say('Restoring…');
-    const problem = await actions.restoreBackup(await file.text()).catch(() => 'The backup could not be restored. Try again.');
-    input.value = ''; say(problem ?? 'Restored. Your folders, favourites and places are back.', !!problem);
+    const { ok, message } = await file.text().then(actions.restoreBackup).catch(() => ({ ok: false, message: 'The backup could not be restored. Try again.' }));
+    input.value = ''; say(message, !ok);
   }
   return <section><h2>Backup</h2>
     <p className="prose">{restoreOnly ? 'Moving from another phone? Bring back your favourites, places and folder links.' : 'Save your favourites, places and folder links to a file, or bring them back on a new phone. Audio is not included. This file contains your folder links. Share it only with people you trust.'}</p>
@@ -65,7 +64,7 @@ export function Folders() {
     {s.sources.length > 0 && <ul className="rows">{s.sources.map(f => {
       const count = s.books.filter(b => b.sourceIds.includes(f.id)).length, checking = s.checking.has(f.id), problem = s.problems.get(f.id);
       return <li key={f.id} className="source"><Icon name="folder" />
-        <div><b>{f.name}</b><br /><span className="mut">{count} {count === 1 ? 'book' : 'books'}, {checking ? 'checking now…' : `checked ${day(f.checkedAt)}`}</span></div>
+        <div><b>{f.name}</b><br /><span className="mut">{count} {count === 1 ? 'book' : 'books'}, {checking ? 'checking now…' : f.checkedAt ? `checked ${day(f.checkedAt)}` : 'not read yet'}</span></div>
         <IconButton name="check" label={`Check ${f.name} for new books`} disabled={checking} onClick={() => void actions.refreshSource(f.id)} />
         <IconButton name="bin" label={`Remove ${f.name}`} aria-expanded={removing === f.id} onClick={() => setRemoving(removing === f.id ? '' : f.id)} />
         {problem && <p className="err wide" role="alert">{problem}</p>}

@@ -22,7 +22,7 @@ const book: Book = { id: 'b', title: 'Dracula', genre: '', sourceIds: ['s'], par
 const tick = () => new Promise(r => setTimeout(r));
 
 let audio: FakeAudio, saved: Set<string>, progress: Progress[], fetchPart: ReturnType<typeof vi.fn<(p: Part, s: AbortSignal) => Promise<Blob>>>;
-const make = () => createPlayer({ audio: audio as unknown as HTMLAudioElement, blob: async id => saved.has(id) ? new Blob([id]) : null, fetchPart, onProgress: p => progress.push(p), onDuration: () => {} });
+const make = (canPlay?: (p: Part) => boolean) => createPlayer({ canPlay, audio: audio as unknown as HTMLAudioElement, blob: async id => saved.has(id) ? new Blob([id]) : null, fetchPart, onProgress: p => progress.push(p), onDuration: () => {} });
 beforeEach(() => { audio = new FakeAudio(); saved = new Set(); progress = []; fetchPart = vi.fn(async p => new Blob([p.id])); });
 
 describe('starting', () => {
@@ -97,7 +97,7 @@ describe('listening', () => {
   });
   test('a timed sleep uses real minutes at double speed', async () => { const p = await playing(); p.setSpeed(2); p.setSleep({ kind: 'time', left: 2 }); audio.at(1); audio.at(2); expect(audio.paused).toBe(false); audio.at(4); expect(audio.paused).toBe(true); });
   test('a failed stream keeps the place and play tries again', async () => {
-    const p = await playing(); audio.at(50); audio.emit('error');
+    const p = await playing(); audio.at(50); audio.emit('error'); await tick();
     expect(p.getState()).toMatchObject({ playing: false, seconds: 50, error: 'This part could not be played. Check your internet and try again.' });
     p.play(); await tick(); audio.begin(600); expect(audio.currentTime).toBe(50); expect(p.getState().error).toBeUndefined();
   });
@@ -107,5 +107,33 @@ describe('listening', () => {
   test('a rescan that adds a part keeps the current one', async () => {
     const p = await playing(); p.updateBook({ ...book, parts: [part('p0'), ...book.parts] }); expect(p.getState().index).toBe(1);
     audio.finish(); expect(audio.src).toBe(mediaUrl('p2'));
+  });
+});
+
+describe('after the review', () => {
+  test('says when the current part has left the book', async () => {
+    const p = make(); await p.prepare(book, 2, 5);
+    expect(p.updateBook({ ...book, parts: book.parts.slice(0, 2) })).toBe(false);
+    expect(p.updateBook({ ...book, parts: book.parts.slice(1) })).toBe(true); expect(p.getState().index).toBe(1);
+  });
+  test('a paused stream changes to the saved copy at the same second', async () => {
+    const p = make(); await p.prepare(book, 0, 42); saved.add('p1'); p.partSaved('p1'); await tick();
+    p.play(); expect(audio.src).toMatch(/^blob:/); audio.begin(100); expect(audio.currentTime).toBe(42);
+  });
+  test('a playing stream is left alone when its part is saved', async () => {
+    const p = make(); await p.prepare(book, 0, 0); p.play(); audio.begin(100); saved.add('p1'); p.partSaved('p1'); await tick();
+    expect(audio.src).toBe(mediaUrl('p1')); expect(p.getState().playing).toBe(true);
+  });
+  test('a stream that breaks continues from the saved copy', async () => {
+    const p = make(); await p.prepare(book, 0, 0); p.play(); audio.begin(100); audio.at(33); saved.add('p1');
+    audio.emit('error'); await tick();
+    expect(audio.plays.at(-1)).toMatch(/^blob:/); audio.begin(100); expect(audio.currentTime).toBe(33); expect(p.getState().error).toBeUndefined();
+  });
+  test('moving the slider before a part has loaded counts', async () => {
+    const p = make(), ready = p.prepare(book, 0, 10); p.seek(60); await ready; p.play(); audio.begin(100); expect(audio.currentTime).toBe(60);
+  });
+  test('next does not leave for a part that cannot play', async () => {
+    const p = make(p => p.id !== 'p2'); await p.prepare(book, 0, 0); p.play(); audio.begin(100); p.go(1); await tick();
+    expect(p.getState()).toMatchObject({ index: 0, playing: true });
   });
 });

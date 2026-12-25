@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { drawnCover, type Drawn } from '../covers';
 import { partFill } from '../library';
-import { actions, canPlay, player, usePlayer, useStore } from '../store';
+import { actions, canPlay, livePlace, player, usePlayer, useStore } from '../store';
 import type { Book } from '../types';
 import { partName } from './format';
 import { go } from './route';
@@ -41,8 +41,8 @@ export function Cover({ book }: { book: Book }) {
 
 /** One segment per part, filled as you listen. */
 export function Strip({ book }: { book: Book }) {
-  const { progress, durations } = useStore(), now = usePlayer(), saved = progress.get(book.id);
-  const here = now.book?.id === book.id && saved && !saved.done ? { ...saved, partIndex: now.index, seconds: now.seconds } : saved;
+  const store = useStore(), { progress, durations } = store, now = usePlayer(), saved = progress.get(book.id);
+  const place = livePlace(store, now, book), here = place.live && saved && !saved.done ? { ...saved, partIndex: place.index, seconds: place.seconds } : saved;
   const parts = partFill(book, here, durations), n = parts.length;
   if (n > 60) {
     const all = parts.reduce((s, p) => s + p.weight, 0), done = parts.reduce((s, p) => s + p.weight * p.percent, 0) / all;
@@ -58,6 +58,11 @@ export const Favourite = ({ book }: { book: Book }) => {
   const on = useStore().favourites.has(book.id);
   return <IconButton name="heart" filled={on} label={on ? 'Remove from favourites' : 'Add to favourites'} onClick={() => actions.toggleFavourite(book.id)} />;
 };
+/** Asks before a download goes, because it can be more than a gigabyte. */
+export const ConfirmRemove = ({ book, onDone }: { book: Book; onDone: () => void }) => <div className="wide" role="group" aria-label={`Remove download of ${book.title}`}>
+  <p>{book.sourceIds.length ? 'Remove the saved audio? You can download it again.' : 'Remove the saved audio? Its folder is gone from the app, so you cannot download it again.'}</p>
+  <div className="acts"><button type="button" className="btn" onClick={() => { onDone(); void actions.removeDownload(book.id); }}>Remove now</button><button type="button" className="btn" onClick={onDone}>Keep</button></div>
+</div>;
 export const openPlayer = () => go('player');
 
 export function MiniPlayer() {

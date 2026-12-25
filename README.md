@@ -10,7 +10,7 @@ An installable audiobook player that uses Google Drive folders as its library. B
 Folder layout: `Category/Story/Part 1.mp3`. A folder link can also point at one story. A picture named `cover.jpg` in the story folder becomes its cover.
 
 ## Publish it
-1. Create a Google Drive API key limited to the Drive API and to the website address of the app.
+1. Create a Google Drive API key limited to the Drive API and to the website of the app. Give only the site and `/*`, such as `https://example.github.io/*`: browsers do not send Google the rest of the address.
 2. In the repository settings, add it as an Actions secret named `DRIVE_API_KEY`.
 3. In Settings, Pages, set Source to GitHub Actions.
 4. Push to `main`. The workflow tests, builds and publishes.
