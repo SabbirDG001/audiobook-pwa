@@ -63,6 +63,18 @@ const tests = {
     await button(page, 'Remove My books').click(); await button(page, 'Remove, keep downloads').click(); await button(page, 'Library').click();
     await button(page, /^Frankenstein/).waitFor(); assert.equal(await page.locator('.card').count(), 1);
   },
+  async 'backup moves to a new phone, and a cover can be found'() {
+    const old = await phone(); await addFolder(old.page, 'LIB', 'My books');
+    await button(old.page, /^Dracula/).click(); await button(old.page, 'Add to favourites').click();
+    assert.ok(!old.fake.requests.some(u => u.includes('openlibrary')), 'asks Open Library only after a tap');
+    await button(old.page, 'Find a cover').click(); await button(old.page, 'Use cover 2').click(); await old.page.locator('.book .cover img').waitFor(); await old.shot('cover');
+    await old.page.reload(); await old.page.locator('.book .cover img').waitFor(); await button(old.page, 'Use the drawn cover').click(); await old.page.locator('.book .cover img').waitFor({ state: 'detached' });
+    await button(old.page, 'Folders').click(); const wait = old.page.waitForEvent('download'); await button(old.page, 'Save backup').click(); const file = await (await wait).path();
+    const fresh = await phone(), choose = f => fresh.page.getByLabel('Restore backup').setInputFiles(f);
+    await choose({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); await fresh.page.getByText('This file is not an Audacity backup.').waitFor();
+    await choose({ name: 'b.json', mimeType: 'application/json', buffer: await (await import('node:fs/promises')).readFile(file) });
+    await button(fresh.page, 'Library').click(); await button(fresh.page, /^Dracula.*favourite/).waitFor();
+  },
   async 'small and dark phones'() {
     const small = await phone({ viewport: { width: 320, height: 568 } }); await addFolder(small.page, 'LIB', 'My books');
     await button(small.page, /^Dracula/).click(); await fits(small.page, 'small book'); await button(small.page, 'Start listening').click(); await button(small.page, 'Next part').waitFor();

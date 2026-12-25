@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { makeBackup, mergeBackup, readBackup, type BackupData } from './backup';
 import { audioStore, createDownloader, fetchPart, type Job } from './audioStore';
 import { DRIVE_KEY } from './config';
 import { db } from './db';
@@ -84,6 +85,8 @@ async function setCover(bookId: string, blob: Blob) {
   set({ covers: new Map(state.covers).set(bookId, URL.createObjectURL(blob)) });
 }
 
+const backupData = (): BackupData => ({ sources: state.sources, progress: [...state.progress.values()], favourites: [...state.favourites] });
+
 export const actions = {
   /** Resolves to a message when it did not work. */
   async addSource(link: string, name: string): Promise<string | null> {
@@ -157,6 +160,29 @@ export const actions = {
   togglePlay() {
     const { book, index, playing } = player.getState();
     if (playing) player.pause(); else if (book && canPlay(state, book, index)) player.play();
+  },
+  /** Keeps a found picture on the phone, so it also shows without internet. */
+  async saveCover(bookId: string, url: string) {
+    const res = await fetch(url), blob = await res.blob();
+    if (!res.ok || !blob.type.startsWith('image/')) throw new Error('not a picture');
+    await setCover(bookId, blob);
+  },
+  async removeCover(bookId: string) {
+    await db.covers.remove(bookId);
+    set({ covers: without(state.covers, bookId) });
+  },
+  makeBackup: () => makeBackup(backupData()),
+  /** Resolves to a message when the file is not a backup. Nothing changes in that case. */
+  async restoreBackup(text: string): Promise<string | null> {
+    let file: BackupData;
+    try { file = readBackup(text); } catch (e) { return (e as Error).message; }
+    const known = new Set(state.sources.map(s => s.id)), merged = mergeBackup(backupData(), file);
+    const progress = new Map(merged.progress.map(p => [p.bookId, p]));
+    for (const b of state.books) { const p = progress.get(b.id); if (p) progress.set(b.id, fixProgress(p, b)); }
+    set({ sources: merged.sources, favourites: new Set(merged.favourites), progress });
+    await Promise.all([db.sources.replace(merged.sources), db.progress.replace([...progress.values()]), db.favourites.replace(merged.favourites.map(id => ({ id })))]);
+    for (const s of merged.sources) if (!known.has(s.id)) await actions.refreshSource(s.id);
+    return null;
   },
   setSpeed(speed: number) { player.setSpeed(speed); set({ speed }); void saveSettings(); },
 };

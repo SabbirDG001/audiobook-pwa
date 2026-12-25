@@ -51,5 +51,7 @@ export async function fakeDrive(context) {
     if (!f) return json(404, { error: { errors: [{ reason: 'notFound' }] } });
     return json(200, id ? { name: f.name } : { files: f.items });
   });
+  await context.route(/openlibrary\.org/, route => { const u = route.request().url(); fake.requests.push(u);
+    return u.includes('search.json') ? route.fulfill({ headers: cors, contentType: 'application/json', body: '{"docs":[{"cover_i":7},{"cover_i":8}]}' }) : route.fulfill({ headers: cors, contentType: 'image/png', body: pixel }); });
   return fake;
 }

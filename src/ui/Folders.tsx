@@ -26,10 +26,35 @@ function AddFolder() {
   </form>;
 }
 
+function Backup({ restoreOnly }: { restoreOnly?: boolean }) {
+  const [message, setMessage] = useState(''), [failed, setFailed] = useState(false);
+  const say = (text: string, bad = false) => { setMessage(text); setFailed(bad); };
+  async function save() {
+    const file = new File([actions.makeBackup()], `audiobooks-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
+    // An installed iPhone app has no download folder of its own, so it uses the share sheet.
+    if (/iPhone|iPad/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch { /* closed by the person */ } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  }
+  async function restore(input: HTMLInputElement) {
+    const file = input.files?.[0]; if (!file) return;
+    say('Restoring…');
+    const problem = await actions.restoreBackup(await file.text()).catch(() => 'The backup could not be restored. Try again.');
+    input.value = ''; say(problem ?? 'Restored. Your folders, favourites and places are back.', !!problem);
+  }
+  return <section><h2>Backup</h2>
+    <p className="prose">{restoreOnly ? 'Moving from another phone? Bring back your favourites, places and folder links.' : 'Save your favourites, places and folder links to a file, or bring them back on a new phone. Audio is not included. This file contains your folder links. Share it only with people you trust.'}</p>
+    <div className="acts">{!restoreOnly && <button type="button" className="btn" onClick={() => void save()}>Save backup</button>}
+      <label className="btn file">Restore backup<input type="file" accept=".json,application/json" onChange={e => void restore(e.target)} /></label></div>
+    <p role="status" className={failed ? 'err' : 'mut'}>{message}</p>
+  </section>;
+}
+
 const WELCOME = 'Add a folder to fill your library';
 export const AddFirstFolder = () => <>
   <div className="first"><Art drawn={{ ...drawnCover(''), colours: ['#232b5c', '#ffffff', '#f5bd12', '#4a57a8'], motif: 'sun' }} /><h1>{WELCOME}</h1></div>
   <AddFolder />
+  <Backup restoreOnly />
 </>;
 
 export function Folders() {
@@ -51,5 +76,6 @@ export function Folders() {
       </li>;
     })}</ul>}
     <section><h2>Add a folder</h2><AddFolder /></section>
+    <Backup />
   </>;
 }

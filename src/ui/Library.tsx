@@ -60,6 +60,7 @@ export function Library() {
     </div>
     {books.length ? <div className="grid">{books.map(b => <Card key={b.id} book={b} />)}</div>
       : s.books.length ? <div className="empty"><h2>No books match</h2><p>Try another word or remove a filter.</p><button type="button" className="btn" onClick={() => change(ALL)}>Clear search and filters</button></div>
+        : s.checking.size ? <div className="empty" role="status"><h2>Reading your folders…</h2></div>
         : <div className="empty"><h2>No books yet</h2><p>Your folders have no audio right now. Add files in Drive, then check the folder again.</p><button type="button" className="btn" onClick={() => go('folders')}>Go to Folders</button></div>}
   </>;
 }

@@ -16,3 +16,11 @@ export function drawnCover(title: string): Drawn {
   const h = hash(title.trim().normalize('NFC').toLocaleLowerCase());
   return { colours: PALETTES[h % PALETTES.length]!, motif: MOTIFS[Math.floor(h / 64) % MOTIFS.length]! };
 }
+
+/** Runs only when someone taps "Find a cover". Sends the title and nothing else. */
+export async function findCover(title: string): Promise<string[]> {
+  const res = await fetch(`https://openlibrary.org/search.json?${new URLSearchParams({ title, fields: 'cover_i', limit: '20' })}`);
+  if (!res.ok) throw new Error(`Open Library ${res.status}`);
+  const { docs = [] }: { docs?: { cover_i?: number }[] } = await res.json();
+  return [...new Set(docs.flatMap(d => d.cover_i && d.cover_i > 0 ? [d.cover_i] : []))].slice(0, 6).map(id => `https://covers.openlibrary.org/b/id/${id}-M.jpg`);
+}

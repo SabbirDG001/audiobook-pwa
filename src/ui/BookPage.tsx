@@ -1,8 +1,29 @@
+import { useState } from 'react';
+import { findCover } from '../covers';
 import { actions, canPlay, placeOf, usePlayer, useStore } from '../store';
 import type { Book } from '../types';
 import { partName, size, time } from './format';
 import { Cover, Favourite, Icon, IconButton, openPlayer, Strip, Tip } from './parts';
 import { back } from './route';
+
+function FindCover({ book }: { book: Book }) {
+  const s = useStore(), [found, setFound] = useState<string[]>([]), [message, setMessage] = useState('');
+  // A cover.jpg in the folder is the owner's choice and stays.
+  if (book.coverId) return null;
+  async function look() {
+    setMessage('Looking…');
+    try { const list = await findCover(book.title); setFound(list); setMessage(list.length ? 'Tap a picture to use it.' : 'Open Library has no cover for this title.'); }
+    catch { setMessage('Open Library did not answer. Try again later.'); }
+  }
+  const use = (url: string) => actions.saveCover(book.id, url.replace('-M.jpg', '-L.jpg')).then(() => { setFound([]); setMessage(''); }, () => setMessage('That picture could not be saved. Try another one.'));
+  return <section><h2>Cover</h2>
+    <p className="prose">Find a cover sends this book’s title to Open Library.</p>
+    <div className="acts"><button type="button" className="btn" disabled={!s.online} onClick={() => void look()}>Find a cover</button>
+      {s.covers.has(book.id) && <button type="button" className="btn" onClick={() => void actions.removeCover(book.id)}>Use the drawn cover</button>}</div>
+    <p role="status" className="mut">{message}</p>
+    {found.length > 0 && <div className="found">{found.map((url, i) => <button type="button" key={url} aria-label={`Use cover ${i + 1}`} onClick={() => void use(url)}><img src={url} alt="" /></button>)}</div>}
+  </section>;
+}
 
 export function BookPage({ book }: { book: Book }) {
   const s = useStore(), now = usePlayer(), live = now.book?.id === book.id, p = s.progress.get(book.id), started = !!p && !p.done;
@@ -38,6 +59,7 @@ export function BookPage({ book }: { book: Book }) {
             : <IconButton name="get" label={`Download ${name}`} disabled={!s.online || !!job} onClick={() => actions.download(book.id, [x.id])} />}
         </li>;
       })}</ul>
+      <FindCover book={book} />
     </div></div>
   </>;
 }
