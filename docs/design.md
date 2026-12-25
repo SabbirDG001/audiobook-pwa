@@ -10,7 +10,7 @@
 
 **Decision:** stay with the PWA and use method B. It is the simpler one and it passed the harder test.
 
-What the result does not cover: it is one run of each on one iPhone, both with **saved** audio. Streaming to the next part while locked is untested. So are phone calls, and resuming after a long pause.
+What the result does not cover: it is one run of each on one iPhone, both with **saved** audio. Streaming to the next part while locked is untested. So are phone calls, and resuming after a long pause. (Later, with the finished app, the owner reported that the phone checks passed on both phones: two parts while locked, streamed and saved, and a phone call. Resuming after a long pause was not part of them.)
 
 **Rule for the player:** the test had every part ready in memory before it was needed. The app must do the same: prepare the next part while the current one plays, so that `ended` can switch at once with nothing to wait for.
 
@@ -64,7 +64,7 @@ Not covered: streaming on a locked iPhone, large libraries, and many people usin
 
 What the test changed:
 1. **Links can point at any level.** The shared link was a single book, not `Genre/Book`. A link may point at a whole library, a genre or one book, and the app works out which.
-2. **Close the gap.** Near the end of a streamed part the app fetches the next one, so it starts at once. This should also help on a locked iPhone, which is untested. If the fetch is not finished, it streams.
+2. **Close the gap.** Near the end of a streamed part the app fetches the next one, so it starts at once. This should also help on a locked iPhone, where the owner's check passed. If the fetch is not finished, it streams.
 3. **WAV files are big.** These run at about 48 KB a second, near 1.7 GB for a 10-hour book. MP3 at 64 kbps would be about 290 MB. The app plays both and shows sizes before downloading. Converting is up to the owner.
 
 ## Not included

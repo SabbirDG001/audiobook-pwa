@@ -227,4 +227,4 @@ findCover(title: string): Promise<string[]>   // up to 6 image addresses from Op
 - [ ] **Step 4:** Write the workflow: on push to `main`, `npm ci`, unit tests, build with `VITE_DRIVE_KEY` from the secret `DRIVE_API_KEY`, deploy `dist`. Fail with a clear message if the secret is empty. Pull requests run the tests without the key.
 - [ ] **Step 5:** Run every test and the build. Search `dist` and the git history for `AIza`. Expected: PASS, no matches.
 - [ ] **Step 6:** Commit. With the owner's OK, push to `main` once the secret and the Pages setting are in place, then check the live site.
-- [ ] **Step 7:** Owner's phone check: install on iPhone and Android, add a folder, listen across two parts while locked (streamed, then saved), and take a phone call in the middle.
+- [x] **Step 7:** Owner's phone check: install on iPhone and Android, add a folder, listen across two parts while locked (streamed, then saved), and take a phone call in the middle.
