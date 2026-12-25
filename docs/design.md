@@ -48,7 +48,7 @@ Preview: [`docs/prototype/`](prototype/). It is throwaway, with sample books and
 - The Drive key is visible in any web app. Restrict it to the Drive API and the site's address, and inject it at build time.
 
 ## Google Drive test: passed
-Run on the owner's Android phone (Chrome) with a restricted API key and one shared book of 7 WAV parts, 152.5 MB.
+Run on the owner's Android phone (Chrome) with an API key and one shared book of 7 WAV parts, 152.5 MB.
 
 | Check | Result |
 |---|---|
@@ -64,7 +64,7 @@ Not covered: streaming on a locked iPhone, large libraries, and many people usin
 
 What the test changed:
 1. **Links can point at any level.** The shared link was a single book, not `Genre/Book`. A link may point at a whole library, a genre or one book, and the app works out which.
-2. **Close the gap.** Near the end of a streamed part the app fetches the next one, so it starts at once. This also covers the untested iPhone case. If the fetch is not finished, it streams.
+2. **Close the gap.** Near the end of a streamed part the app fetches the next one, so it starts at once. This should also help on a locked iPhone, which is untested. If the fetch is not finished, it streams.
 3. **WAV files are big.** These run at about 48 KB a second, near 1.7 GB for a 10-hour book. MP3 at 64 kbps would be about 290 MB. The app plays both and shows sizes before downloading. Converting is up to the owner.
 
 ## Not included
