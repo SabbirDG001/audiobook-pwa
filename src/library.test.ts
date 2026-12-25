@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { filterBooks, fixProgress, mergeScan, partFill, refreshBooks, removeSource, type Filter } from './library';
+import { downloadProgress, filterBooks, fixProgress, mergeScan, partFill, refreshBooks, removeSource, type Filter } from './library';
+import type { Download } from './audioStore';
 import type { Book, Progress } from './types';
 
 const book = (id: string, over: Partial<Book> = {}): Book => ({ id, title: id, genre: '', sourceIds: ['s'], parts: ['1', '2', '3'].map(n => ({ id: id + n, name: n, size: 100, mimeType: 'audio/mpeg' })), ...over });
@@ -88,4 +89,16 @@ describe('files replaced in Drive', () => {
     expect(merged(discs, now, ['a2'])).toEqual(['a1', 'a2', 'c1', 'c2']);
     expect(mergeScan([discs], 's', [now], new Set(['a2']))[0]!.parts.filter(p => p.gone).map(p => p.id)).toEqual(['a2']);
   });
+});
+
+describe('downloadProgress', () => {
+  const item = (partId: string, over: Partial<Download> = {}): Download => ({ bookId: 'a', partId, size: 100, bytes: 0, speed: 0, state: 'waiting', ...over });
+  test('nothing asked for is nothing to show', () => expect(downloadProgress([book('a')], [], none)).toBeNull());
+  test('counts saved parts and the part on its way', () => {
+    expect(downloadProgress([book('a')], [item('a2', { state: 'saving', bytes: 50, speed: 10 }), item('a3')], new Set(['a1']))).toMatchObject({ state: 'saving', percent: 50, speed: 10, secondsLeft: 15 });
+  });
+  test('one part on its own counts from zero to a hundred', () => expect(downloadProgress([book('a')], [item('a2', { bytes: 40 })], none)!.percent).toBe(40));
+  test.each<[Download['state'][], string]>([[['held', 'waiting'], 'waiting'], [['held', 'held'], 'held'], [['held', 'failed'], 'failed'], [['offline', 'held'], 'offline']])('%s shows as %s', (states, shown) =>
+    expect(downloadProgress([book('a')], states.map((state, i) => item(`a${i + 1}`, { state })), none)!.state).toBe(shown));
+  test('time left leaves out paused parts', () => expect(downloadProgress([book('a')], [item('a1', { state: 'saving', bytes: 0, speed: 10 }), item('a2', { state: 'held' })], none)!.secondsLeft).toBe(10));
 });

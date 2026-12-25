@@ -1,3 +1,4 @@
+import type { Download } from './audioStore';
 import type { Book, Part, Progress } from './types';
 
 const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
@@ -74,4 +75,19 @@ export function partFill(book: Book, p: Progress | undefined, durations: Map<str
     const percent = !p ? 0 : p.done || i < p.partIndex ? 100 : i > p.partIndex || !length ? 0 : Math.min(100, p.seconds / length * 100);
     return { weight: (timed ? length! : x.size) || 1, percent };
   });
+}
+
+export type DownloadProgress = { state: Download['state']; percent: number; speed: number; secondsLeft?: number; message?: string };
+/** Everything asked for in these books as one bar. Parts already saved count, so the bar never moves back when one is done. */
+export function downloadProgress(books: Book[], downloads: Download[], savedIds: Set<string>): DownloadProgress | null {
+  const ids = new Set(books.map(b => b.id)), queue = downloads.filter(d => ids.has(d.bookId)); if (!queue.length) return null;
+  const active = new Set(queue.map(d => d.bookId)), parts = new Map(queue.map(d => [d.partId, d]));
+  let done = 0, total = 0;
+  for (const p of books.flatMap(b => active.has(b.id) ? b.parts : [])) {
+    const d = parts.get(p.id), size = p.size || 1;
+    if (d) { total += size; done += Math.min(d.bytes, size); } else if (savedIds.has(p.id)) { total += size; done += size; }
+  }
+  const state = (['saving', 'waiting', 'offline', 'failed', 'held'] as const).find(x => queue.some(d => d.state === x))!;
+  const speed = queue.reduce((n, d) => n + d.speed, 0), left = queue.reduce((n, d) => d.state === 'saving' || d.state === 'waiting' ? n + Math.max(0, d.size - d.bytes) : n, 0);
+  return { state, percent: total ? Math.floor(done / total * 100) : 0, speed, ...(speed > 0 && { secondsLeft: left / speed }), message: queue.find(d => d.message)?.message };
 }

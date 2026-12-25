@@ -77,7 +77,6 @@ select.chip { max-width: 220px }
 .row .cover { border-radius: 7px }
 .end { display: flex }
 .meter { display: block; height: 12px; border-radius: 6px; background: var(--soft); overflow: hidden; margin: 12px 0 8px }
-.meter.thin { height: 6px; margin: 8px 0 0 }
 .meter i { display: block; height: 100%; background: var(--ink) }
 .tip { display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--soft); margin: 0 0 16px }
 .source { flex-wrap: wrap; padding: 12px 0 }
@@ -142,10 +141,44 @@ input[type=range] { width: 100%; height: 44px; margin: 0; touch-action: pan-y }
   .book { grid-template-columns: 320px 1fr; gap: 40px; align-items: start } .book .cover { margin: 0; position: sticky; top: 24px }
   dialog[open] { flex-direction: row } .ctl { flex: 1; align-content: center; padding: 32px }
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
 .prose { max-width: 60ch }
 label.file { position: relative; display: inline-flex; font-weight: 650; cursor: pointer }
 label.file input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer }
 label.file:focus-within { outline: 3px solid; outline-offset: 3px }
 .found { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; max-width: 420px }
 .found img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: var(--soft) }
+
+.btn.danger { border-color: var(--bad); color: var(--bad) }
+.space { margin-top: 24px }
+.panel { background: var(--soft); border-radius: 14px; padding: 16px; margin: 0 0 16px }
+.panel .btn { background: var(--bg) }
+.panel .acts { margin: 14px 0 0 }
+.panel .meter { background: var(--line) }
+.dl { display: grid; gap: 6px }
+.dl .meter { margin: 0; height: 10px }
+.panel .dl { margin-top: 10px }
+.dl .meter i { transition: width .5s linear }
+.dl.held .meter i, .dl.offline .meter i, .dl.waiting .meter i { opacity: .45 }
+.dl.failed .meter i { background: var(--bad) }
+.rows > li { flex-wrap: wrap }
+.rows > li > .part { flex: 1 1 0 }
+.pick { grid-template-columns: 1fr auto; align-items: center; grid-column: 2 / -1; min-height: 64px; font-weight: 400; cursor: pointer }
+.pick input { width: 26px; height: 26px; margin: 9px; accent-color: var(--ink) }
+.mark { display: grid; place-items: center; width: 32px; height: 32px }
+.mark.s { width: 18px; height: 18px }
+svg.mark { fill: none; stroke: currentColor; stroke-width: 2.500; stroke-linecap: round; stroke-linejoin: round }
+.mark.saved .i { width: 28px; height: 28px }
+.mark.saved.s .i { width: 18px; height: 18px }
+.mark .dots { stroke-width: 3.500 }
+.mark .track { opacity: .2 }
+.mark .ring { transform: rotate(-90deg); transform-origin: center; stroke-linecap: butt; transition: stroke-dasharray .5s linear }
+.mark.waiting .ring { animation: turn 1.4s linear infinite }
+.mark.saving .arrow { animation: fall 1.1s ease-in-out infinite }
+.mark.failed { color: var(--bad) }
+.mark.new { animation: land .35s cubic-bezier(.2, .8, .2, 1) }
+.mark.new .cut { stroke-dasharray: 1; animation: draw .35s .12s ease-out backwards }
+@keyframes turn { from { transform: rotate(-90deg) } to { transform: rotate(270deg) } }
+@keyframes fall { 0% { transform: translateY(-5px); opacity: 0 } 45%, 65% { transform: none; opacity: 1 } 100% { transform: translateY(5px); opacity: 0 } }
+@keyframes land { from { transform: scale(.7) } }
+@keyframes draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }

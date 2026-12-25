@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { audioStore, createDownloader, type Job } from './audioStore';
+import { audioStore, createDownloader, type Download } from './audioStore';
 import type { Book, Part } from './types';
 
 const part = (id: string, size = 4): Part => ({ id, name: `${id}.mp3`, size, mimeType: 'audio/mpeg' });
@@ -30,48 +30,84 @@ test('a download that goes silent is dropped after a minute', async () => {
   } finally { vi.useRealTimers(); }
 });
 
-function start(over: { online?: () => boolean } = {}) {
-  let jobs: Job[] = [], back = () => {}; const saved: string[] = [];
-  const d = createDownloader({ store: audioStore, wait: async () => {}, online: over.online ?? (() => true), onOnline: fn => { back = fn; }, onSaved: id => saved.push(id) });
-  d.subscribe(j => { jobs = j; });
-  return { d, saved, jobs: () => jobs, back: () => back() };
+const slow = (): ((init?: RequestInit) => Response) => init => {
+  const from = +(new Headers(init?.headers).get('range')?.match(/\d+/)?.[0] ?? 0), rest = 'abcd'.slice(from);
+  return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(rest.slice(0, 2))); if (rest.length <= 2) c.close(); init!.signal!.addEventListener('abort', () => { try { c.error(new DOMException('x', 'AbortError')); } catch { /* closed */ } }); } }), { status: from ? 206 : 200 });
+};
+function start(over: { online?: () => boolean; wait?: () => Promise<void> } = {}) {
+  let list: Download[] = [], back = () => {}; const saved: string[] = [];
+  const d = createDownloader({ store: audioStore, wait: over.wait ?? (async () => {}), online: over.online ?? (() => true), onOnline: fn => { back = fn; }, onSaved: id => saved.push(id) });
+  d.subscribe(l => { list = l; });
+  return { d, saved, list: () => list, states: () => list.map(x => `${x.partId} ${x.state}`), back: () => back() };
 }
-const until = (fn: () => void) => vi.waitFor(fn, { timeout: 1000, interval: 2 });
+const until = (fn: () => void) => vi.waitFor(fn, { timeout: 2000, interval: 2 });
+const all = () => true, only = (id: string) => (x: Download) => x.partId === id;
 
 test('downloads one part at a time and skips saved ones', async () => {
   await audioStore.save(part('a')); fetcher.mockClear();
   let now = 0, most = 0;
   fetcher.mockImplementation(async () => { most = Math.max(most, ++now); await new Promise(r => setTimeout(r, 2)); now--; return new Response('abcd'); });
   const s = start(); s.d.add(book('x', part('a'), part('b'), part('c'))); s.d.add(book('y', part('d')));
-  await until(() => expect(s.jobs()).toEqual([]));
+  await until(() => expect(s.list()).toEqual([]));
   expect(s.saved).toEqual(['b', 'c', 'd']); expect(most).toBe(1);
 });
-test('stop cancels the request and the rest of the book', async () => {
-  let signal: AbortSignal | undefined;
-  fetcher.mockImplementation((_u, init) => new Promise((_r, no) => { signal = init!.signal!; signal.addEventListener('abort', () => no(new DOMException('x', 'AbortError'))); }));
+test('the same part is not queued twice', () => { const s = start({ online: () => false }), b = book('x', part('a')); s.d.add(b); s.d.add(b); expect(s.list()).toHaveLength(1); });
+test('cancel stops the request and forgets the parts', async () => {
+  fetcher.mockImplementation(async (_u, init) => slow()(init));
   const s = start(); s.d.add(book('x', part('a'), part('b')));
-  await until(() => expect(signal).toBeDefined()); s.d.stop('x');
-  await until(() => expect(s.jobs()).toEqual([]));
-  expect(signal!.aborted).toBe(true); expect(fetcher).toHaveBeenCalledTimes(1);
+  await until(() => expect(s.states()).toEqual(['a saving', 'b waiting'])); s.d.cancel(all);
+  expect(s.list()).toEqual([]); await new Promise(r => setTimeout(r, 10)); expect(fetcher).toHaveBeenCalledTimes(1); expect((await audioStore.savedIds()).size).toBe(0);
 });
-test('a full phone keeps earlier parts and says what to do', async () => {
+test('cancel one part keeps the others', async () => {
+  const s = start({ online: () => false }); s.d.add(book('x', part('a'), part('b'))); s.d.cancel(only('a')); expect(s.list().map(x => x.partId)).toEqual(['b']);
+});
+test('a paused part goes on from where it stopped', async () => {
+  fetcher.mockImplementation(async (_u, init) => slow()(init));
+  const s = start(); s.d.add(book('x', part('a')));
+  await until(() => expect(fetcher).toHaveBeenCalledTimes(1)); await new Promise(r => setTimeout(r, 20)); s.d.pause(all); expect(s.list()[0]).toMatchObject({ state: 'held', bytes: 2 });
+  await new Promise(r => setTimeout(r, 10)); expect(s.states()).toEqual(['a held']);
+  s.d.resume(all); await until(() => expect(s.saved).toEqual(['a']));
+  expect(new Headers(fetcher.mock.calls[1]![1]!.headers).get('range')).toBe('bytes=2-'); expect(await (await audioStore.blob('a'))!.text()).toBe('abcd');
+});
+test('starts over when Google ignores the place asked for', async () => {
+  const got = [new TextEncoder().encode('zz')]; await audioStore.save(part('a'), undefined, undefined, got);
+  expect(await (await audioStore.blob('a'))!.text()).toBe('abcd');
+});
+test('pausing one part lets the next one go', async () => {
+  fetcher.mockImplementation(async (u, init) => String(u).includes('/a?') ? slow()(init) : new Response('abcd'));
+  const s = start(); s.d.add(book('x', part('a'), part('b')));
+  await until(() => expect(s.states()[0]).toBe('a saving')); s.d.pause(only('a'));
+  await until(() => expect(s.saved).toEqual(['b'])); expect(s.states()).toEqual(['a held']);
+});
+test('pause and resume straight away still finishes', async () => {
+  fetcher.mockImplementation(async (_u, init) => slow()(init));
+  const s = start(); s.d.add(book('x', part('a'))); await until(() => expect(fetcher).toHaveBeenCalled()); await new Promise(r => setTimeout(r, 20));
+  s.d.pause(all); s.d.resume(all); await until(() => expect(s.saved).toEqual(['a']));
+});
+test('parts can be added paused', async () => { const s = start(); s.d.add(book('x', part('a')), undefined, true); await new Promise(r => setTimeout(r, 10)); expect(s.states()).toEqual(['a held']); expect(fetcher).not.toHaveBeenCalled(); });
+test('shows bytes and speed while saving', async () => {
+  fetcher.mockImplementation(async (_u, init) => slow()(init));
+  const s = start(); s.d.add(book('x', part('a')));
+  await until(() => { expect(s.list()[0]!.bytes).toBe(2); expect(s.list()[0]!.speed).toBeGreaterThan(0); }); s.d.cancel(all);
+});
+test('a full phone keeps earlier parts, stops everything and says what to do', async () => {
   const real = audioStore.save, save = vi.spyOn(audioStore, 'save').mockImplementationOnce(real).mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'));
-  const s = start(); s.d.add(book('x', part('a'), part('b'), part('c')));
-  await until(() => expect(s.jobs()[0]).toMatchObject({ state: 'failed', message: 'Your phone is out of space. Remove a download, then try again.' }));
+  const s = start(); s.d.add(book('x', part('a'), part('b'), part('c'))); s.d.add(book('y', part('d')));
+  await until(() => expect(s.states()).toEqual(['b failed', 'c failed', 'd failed']));
+  expect(s.list()[0]!.message).toBe('Your phone is out of space. Delete a download, then try again.');
   expect([...await audioStore.savedIds()]).toEqual(['a']); expect(save).toHaveBeenCalledTimes(2); save.mockRestore();
-  s.d.retry('x'); await until(() => expect(s.jobs()).toEqual([])); expect(s.saved).toEqual(['a', 'b', 'c']);
+  s.d.resume(all); await until(() => expect(s.saved).toEqual(['a', 'b', 'c', 'd']));
 });
-test('one failed book does not hold up the next', async () => {
+test('one refused part does not hold up the next', async () => {
   fetcher.mockImplementation(async u => String(u).includes('/bad?') ? new Response(JSON.stringify({ error: { errors: [{ reason: 'downloadQuotaExceeded' }] } }), { status: 403 }) : new Response('abcd'));
-  const s = start(); s.d.add(book('x', part('bad'))); s.d.add(book('y', part('d')));
-  await until(() => expect(s.saved).toEqual(['d']));
-  expect(s.jobs()).toMatchObject([{ bookId: 'x', state: 'failed', message: 'Google’s download limit for this file is used up. Try again tomorrow.' }]);
+  const s = start(); s.d.add(book('x', part('bad'), part('c'))); s.d.add(book('y', part('d')));
+  await until(() => expect(s.saved).toEqual(['c', 'd']));
+  expect(s.list()).toMatchObject([{ partId: 'bad', state: 'failed', message: 'Google’s download limit for this file is used up. Try again tomorrow.' }]);
 });
-test('losing the internet pauses, and coming back resumes', async () => {
-  let online = false; fetcher.mockImplementation(async () => { if (!online) throw new TypeError('x'); return new Response('abcd'); });
-  const s = start({ online: () => online }); s.d.add(book('x', part('a')));
-  await until(() => expect(s.jobs()[0]?.state).toBe('paused'));
-  online = true; s.back(); await until(() => expect(s.saved).toEqual(['a']));
+test('losing the internet waits, and coming back goes on without what was paused', async () => {
+  let online = false; const s = start({ online: () => online }); s.d.add(book('x', part('a'), part('b')));
+  await until(() => expect(s.states()).toEqual(['a offline', 'b offline'])); s.d.pause(only('b'));
+  online = true; s.back(); await until(() => expect(s.saved).toEqual(['a'])); expect(s.states()).toEqual(['b held']);
 });
 test('a part stopped while it is being written is not kept', async () => {
   const cache = await caches.open('audiobook-pwa-audio'), stop = new AbortController(), put = cache.put.bind(cache);
@@ -80,9 +116,8 @@ test('a part stopped while it is being written is not kept', async () => {
   expect((await audioStore.savedIds()).size).toBe(0);
 });
 test('stopping while waiting to try again lets the next book start', async () => {
-  let waiting = false; const saved: string[] = [];
-  fetcher.mockImplementation(async u => { if (String(u).includes('/bad?')) throw new TypeError('x'); return new Response('abcd'); });
-  const d = createDownloader({ store: audioStore, wait: () => { waiting = true; return new Promise(() => {}); }, online: () => true, onOnline: () => {}, onSaved: id => saved.push(id) });
-  d.add(book('x', part('bad'))); await until(() => expect(waiting).toBe(true)); d.stop('x'); d.add(book('y', part('d')));
-  await until(() => expect(saved).toEqual(['d']));
+  let waiting = false; fetcher.mockImplementation(async u => { if (String(u).includes('/bad?')) throw new TypeError('x'); return new Response('abcd'); });
+  const s = start({ wait: () => { waiting = true; return new Promise(() => {}); } });
+  s.d.add(book('x', part('bad'))); await until(() => expect(waiting).toBe(true)); s.d.cancel(all); s.d.add(book('y', part('d')));
+  await until(() => expect(s.saved).toEqual(['d']));
 });

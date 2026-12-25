@@ -36,9 +36,9 @@ async function toError(res: Response): Promise<DriveError> {
   } catch { return new DriveError(res.status, /automated queries/i.test(text) ? 'automatedQueries' : 'unknown'); }
 }
 
-async function request(ref: FolderRef, params: Record<string, string>, path = '', signal?: AbortSignal): Promise<Response> {
+async function request(ref: FolderRef, params: Record<string, string>, path = '', signal?: AbortSignal, from = 0): Promise<Response> {
   const query = new URLSearchParams({ ...params, supportsAllDrives: 'true', key: DRIVE_KEY });
-  const headers: HeadersInit = ref.resourceKey ? { 'X-Goog-Drive-Resource-Keys': `${ref.id}/${ref.resourceKey}` } : {};
+  const headers: HeadersInit = { ...(ref.resourceKey && { 'X-Goog-Drive-Resource-Keys': `${ref.id}/${ref.resourceKey}` }), ...(from > 0 && { Range: `bytes=${from}-` }) };
   let res: Response;
   try { res = await fetch(`${DRIVE_FILES}${path}?${query}`, { headers, signal }); }
   catch (e) { if ((e as Error).name === 'AbortError') throw e; throw new DriveError(0, 'network'); }
@@ -68,7 +68,8 @@ export async function getFolderName(ref: FolderRef): Promise<string> {
 /** For an audio tag. It cannot send a resource key, so parts that need one go through fetchMedia. */
 export const mediaUrl = (fileId: string) => `${DRIVE_FILES}/${fileId}?${new URLSearchParams({ alt: 'media', supportsAllDrives: 'true', key: DRIVE_KEY })}`;
 
-export const fetchMedia = (ref: FolderRef, signal?: AbortSignal) => request(ref, { alt: 'media' }, `/${ref.id}`, signal);
+/** `from` skips bytes already received. The answer has status 206 when Google did skip them. */
+export const fetchMedia = (ref: FolderRef, signal?: AbortSignal, from = 0) => request(ref, { alt: 'media' }, `/${ref.id}`, signal, from);
 
 export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 export async function withRetry<T>(job: () => Promise<T>, wait: (ms: number) => Promise<void> = sleep): Promise<T> {

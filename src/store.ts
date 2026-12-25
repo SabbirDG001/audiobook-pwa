@@ -1,22 +1,22 @@
 import { useSyncExternalStore } from 'react';
 import { makeBackup, mergeBackup, readBackup, type BackupData } from './backup';
-import { audioStore, createDownloader, fetchPart, type Job } from './audioStore';
+import { audioStore, createDownloader, fetchPart, type Download, type Match } from './audioStore';
 import { DRIVE_KEY } from './config';
 import { db } from './db';
 import { DriveError, fetchMedia, getFolderName, parseFolderLink } from './drive';
 import { fixProgress, refreshBooks, removeSource as detachSource } from './library';
 import { createPlayer, type PlayerState } from './player';
 import { scanSource } from './scan';
-import type { Book, Progress, Source } from './types';
+import type { Book, Progress, Settings, Source } from './types';
 
 export type State = {
   ready: boolean; failed: boolean; adding: boolean; addProblem: string; online: boolean; sources: Source[]; books: Book[]; progress: Map<string, Progress>; favourites: Set<string>;
-  saved: Set<string>; durations: Map<string, number>; covers: Map<string, string>; jobs: Job[]; checking: Set<string>; problems: Map<string, string>;
+  saved: Set<string>; durations: Map<string, number>; covers: Map<string, string>; downloads: Download[]; checking: Set<string>; problems: Map<string, string>;
   speed: number; currentBookId?: string;
 };
 let state: State = {
   ready: false, failed: false, adding: false, addProblem: '', online: navigator.onLine, sources: [], books: [], progress: new Map(), favourites: new Set(), saved: new Set(), durations: new Map(),
-  covers: new Map(), jobs: [], checking: new Set(), problems: new Map(), speed: 1,
+  covers: new Map(), downloads: [], checking: new Set(), problems: new Map(), speed: 1,
 };
 const listeners = new Set<() => void>();
 function set(change: Partial<State>) { state = { ...state, ...change }; listeners.forEach(fn => fn()); }
@@ -24,7 +24,6 @@ const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listen
 export const getState = () => state;
 export const useStore = () => useSyncExternalStore(subscribe, getState);
 
-const byId = <T extends { id: string }>(list: T[]) => new Map(list.map(x => [x.id, x]));
 const without = <K, V>(map: Map<K, V>, key: K) => { const m = new Map(map); m.delete(key); return m; };
 const DAY = 86_400_000, MAX_COVER_BYTES = 5_000_000;
 const helpFor = (e: unknown) => e instanceof DriveError ? e.help : 'Something went wrong on this phone. Try again.';
@@ -39,7 +38,13 @@ export const player = createPlayer({
 export const usePlayer = () => useSyncExternalStore(player.subscribe, player.getState);
 
 const downloads = createDownloader({ store: audioStore, onSaved: id => { set({ saved: new Set(state.saved).add(id) }); player.partSaved(id); } });
-downloads.subscribe(jobs => set({ jobs }));
+let savedQueue = '[]';
+downloads.subscribe(list => {
+  set({ downloads: list });
+  // The queue is kept, so closing the app does not lose it.
+  const queue = JSON.stringify(list.map(d => [d.partId, d.state === 'held']));
+  if (queue !== savedQueue && state.ready) { savedQueue = queue; void saveSettings(); }
+});
 
 const findBook = (id: string) => state.books.find(b => b.id === id);
 export const canPlay = (s: State, book: Book, index: number) => s.online || s.saved.has(book.parts[index]?.id ?? '');
@@ -54,12 +59,14 @@ export function livePlace(s: State, now: PlayerState, book: Book): { index: numb
   const id = now.book?.id === book.id && now.book.parts[now.index]?.id;
   return id && book.parts[now.index]?.id === id ? { index: now.index, seconds: now.seconds, live: true } : { ...placeOf(s, book), live: false };
 }
-const saveSettings = () => db.settings.put({ id: 'app', speed: state.speed, currentBookId: state.currentBookId });
+const saveSettings = () => db.settings.put({ id: 'app', speed: state.speed, currentBookId: state.currentBookId, queue: state.downloads.map(d => ({ bookId: d.bookId, partId: d.partId, held: d.state === 'held' })) });
 
 async function setBooks(books: Book[]) {
   const progress = new Map(state.progress);
   for (const b of books) { const p = progress.get(b.id); if (p) progress.set(b.id, fixProgress(p, b)); }
   set({ books, progress });
+  const known = new Set(books.flatMap(b => b.parts.map(p => p.id)));
+  if (state.downloads.some(d => !known.has(d.partId))) downloads.cancel(d => !known.has(d.partId));
   const playing = player.getState().book, still = playing && findBook(playing.id);
   if (!still) { if (playing) player.stop(); }
   else if (!player.updateBook(still)) { const { index, seconds } = placeOf(state, still); void player.prepare(still, index, seconds); }
@@ -146,8 +153,6 @@ export const actions = {
   },
   async removeSource(id: string, keepDownloads: boolean) {
     const books = detachSource(state.books, id, keepDownloads ? state.saved : new Set());
-    const left = byId(books);
-    for (const b of state.books) if (!left.get(b.id)?.sourceIds.length) downloads.stop(b.id);
     set({ sources: state.sources.filter(s => s.id !== id), problems: without(state.problems, id) });
     await setBooks(books); await db.sources.remove(id); await tidyAudio();
   },
@@ -161,17 +166,18 @@ export const actions = {
     void navigator.storage?.persist?.().catch(() => false);
     downloads.add(book, book.parts.filter(p => !state.saved.has(p.id) && (!partIds || partIds.includes(p.id))));
   },
-  stopDownload: (bookId: string) => downloads.stop(bookId),
-  retryDownload: (bookId: string) => downloads.retry(bookId),
-  async removeDownload(bookId: string) {
-    downloads.stop(bookId);
-    const book = findBook(bookId); if (!book) return;
-    const ids = book.parts.map(p => p.id);
-    await audioStore.remove(ids);
-    const saved = new Set(state.saved); ids.forEach(id => saved.delete(id)); set({ saved });
-    // What is gone from Drive lived only in the download.
-    if (!book.sourceIds.length) await setBooks(state.books.filter(b => b.id !== bookId));
-    else if (book.parts.some(p => p.gone)) await setBooks(state.books.map(b => b.id === bookId ? { ...b, parts: b.parts.filter(p => !p.gone) } : b));
+  pauseDownloads: (match: Match) => downloads.pause(match),
+  resumeDownloads: (match: Match) => downloads.resume(match),
+  cancelDownloads: (match: Match) => downloads.cancel(match),
+  /** Deletes saved audio from this phone, for whole books or some parts. Nothing in Drive changes. */
+  async deleteDownloads(bookIds: string[], partIds?: string[]) {
+    const chosen = new Set(bookIds), ids = new Set(state.books.flatMap(b => chosen.has(b.id) ? b.parts.map(p => p.id) : []).filter(id => !partIds || partIds.includes(id)));
+    downloads.cancel(d => ids.has(d.partId));
+    await audioStore.remove([...ids]);
+    set({ saved: new Set([...state.saved].filter(id => !ids.has(id))) });
+    // A part that is gone from Drive, or whose folder was removed, lived only in the download.
+    const lost = (b: Book) => b.parts.filter(p => ids.has(p.id) && (p.gone || !b.sourceIds.length));
+    if (state.books.some(b => lost(b).length)) await setBooks(state.books.map(b => { const l = new Set(lost(b)); return l.size ? { ...b, parts: b.parts.filter(p => !l.has(p)) } : b; }).filter(b => b.parts.length));
   },
   /** Must run inside the tap: it starts the audio. */
   start(bookId: string, index?: number) {
@@ -222,6 +228,7 @@ export async function boot() {
   addEventListener('online', update); addEventListener('offline', update);
   addEventListener('pagehide', () => player.flush());
   document.addEventListener('visibilitychange', () => { if (document.hidden) player.flush(); });
+  let queue: NonNullable<Settings['queue']> = [];
   try {
     const [sources, books, progress, favourites, durations, covers, settings, saved] = await Promise.all([
       db.sources.all(), db.books.all(), db.progress.all(), db.favourites.all(), db.durations.all(), db.covers.all(), db.settings.get('app'), audioStore.savedIds().catch(() => new Set<string>())]);
@@ -230,11 +237,13 @@ export async function boot() {
       durations: new Map(durations.map(d => [d.id, d.seconds])), covers: new Map(covers.map(c => [c.id, URL.createObjectURL(c.blob)])),
       speed: settings?.speed ?? 1, currentBookId: settings?.currentBookId,
     });
+    queue = settings?.queue ?? [];
     player.setSpeed(state.speed);
     const book = state.currentBookId && findBook(state.currentBookId);
     if (book && !state.progress.get(book.id)?.done) { const { index, seconds } = placeOf(state, book); void player.prepare(book, index, seconds); }
   } catch { return set({ failed: true }); } // An empty library here would invite overwriting the real one.
   set({ ready: true });
+  for (const q of queue) { const book = findBook(q.bookId), part = book?.parts.find(p => p.id === q.partId); if (book && part && !state.saved.has(part.id)) downloads.add(book, [part], q.held); }
   await checkFolders();
   if (state.online) await loadCovers();
 }

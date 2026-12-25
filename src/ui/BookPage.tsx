@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import type { Download } from '../audioStore';
 import { findCover } from '../covers';
+import { downloadProgress } from '../library';
 import { actions, canPlay, livePlace, usePlayer, useStore } from '../store';
 import type { Book } from '../types';
-import { partName, size, time } from './format';
-import { ConfirmRemove, Cover, Favourite, Icon, IconButton, openPlayer, Strip, Tip } from './parts';
+import { bytesOf, partName, size, time } from './format';
+import { ConfirmDelete, describe, DownloadBar, DownloadButtons, DownloadMark, type MarkState } from './Download';
+import { Cover, Favourite, Icon, IconButton, openPlayer, Strip, Tip } from './parts';
 import { back } from './route';
 
 function FindCover({ book }: { book: Book }) {
@@ -26,9 +29,9 @@ function FindCover({ book }: { book: Book }) {
 }
 
 export function BookPage({ book }: { book: Book }) {
-  const s = useStore(), now = usePlayer(), [asking, setAsking] = useState(false), p = s.progress.get(book.id), started = !!p && !p.done;
+  const s = useStore(), now = usePlayer(), [asking, setAsking] = useState(''), p = s.progress.get(book.id), started = !!p && !p.done;
   const place = livePlace(s, now, book), { live } = place, total = book.parts.reduce((n, x) => n + x.size, 0);
-  const saved = book.parts.filter(x => s.saved.has(x.id)).length, all = saved === book.parts.length, job = s.jobs.find(j => j.bookId === book.id);
+  const saved = book.parts.filter(x => s.saved.has(x.id)).length, all = saved === book.parts.length, queued = downloadProgress([book], s.downloads, s.saved);
   const from = s.sources.filter(x => book.sourceIds.includes(x.id)).map(x => x.name).join(', ');
   const play = (index?: number) => { actions.start(book.id, index); openPlayer(); };
   return <>
@@ -39,25 +42,29 @@ export function BookPage({ book }: { book: Book }) {
       {started && <Strip book={book} />}
       <div className="acts">
         <button type="button" className="btn main" disabled={!canPlay(s, book, place.index)} onClick={() => play()}><Icon name="play" />{started ? `Resume ${partName(book.parts[place.index]!.name)}` : p?.done ? 'Listen again' : 'Start listening'}</button>
-        {job?.state === 'failed' ? <button type="button" className="btn" onClick={() => actions.retryDownload(book.id)}><Icon name="get" />Try download again</button>
-          : job ? <button type="button" className="btn" onClick={() => actions.stopDownload(book.id)}>Stop download, {saved} of {book.parts.length}</button>
-            : all ? <button type="button" className="btn" aria-expanded={asking} onClick={() => setAsking(!asking)}><Icon name="bin" />Remove download</button>
-              : <button type="button" className="btn" disabled={!s.online} onClick={() => actions.download(book.id)}><Icon name="get" />Download {saved ? 'the rest' : 'book'}</button>}
+        {!queued && !all && <button type="button" className="btn" disabled={!s.online} onClick={() => actions.download(book.id)}><Icon name="get" />Download {saved ? 'the rest' : 'book'}</button>}
+        {!queued && saved > 0 && <button type="button" className="btn" aria-expanded={asking === 'book'} onClick={() => setAsking(asking === 'book' ? '' : 'book')}><Icon name="bin" />Delete download</button>}
       </div>
-      {asking && all && <ConfirmRemove book={book} onDone={() => setAsking(false)} />}
-      {job?.message && <p className="err" role="alert">{job.message}</p>}
-      {job && job.state !== 'failed' && <Tip>{job.state === 'paused' ? 'Paused. The download continues when the internet is back.' : 'Keep the app open until the download finishes.'}</Tip>}
+      {queued && <div className="panel"><DownloadBar progress={queued} label={`Download of ${book.title}`} /><div className="acts"><DownloadButtons list={s.downloads} match={d => d.bookId === book.id} /></div></div>}
+      {asking === 'book' && saved > 0 && <ConfirmDelete books={[book]} bytes={bytesOf(book.parts.filter(x => s.saved.has(x.id)))} onDone={() => setAsking('')} />}
+      {queued && (queued.state === 'saving' || queued.state === 'waiting') && <Tip>Keep the app open until the download finishes.</Tip>}
       {!s.online && !all && <Tip>No internet. You can play the parts marked as downloaded.</Tip>}
       <h2>Parts</h2>
       <ul className="rows">{book.parts.map((x, i) => {
-        const current = started && i === place.index, played = !!p && (p.done || i < place.index), length = s.durations.get(x.id), here = s.saved.has(x.id), name = partName(x.name);
+        const current = started && i === place.index, played = !!p && (p.done || i < place.index), length = s.durations.get(x.id), here = s.saved.has(x.id), name = partName(x.name), d = here ? undefined : s.downloads.find(q => q.partId === x.id), one = (q: Download) => q.partId === x.id;
+        const percent = d ? Math.floor(d.bytes / (d.size || 1) * 100) : 0, state: MarkState = here ? 'saved' : d?.state ?? 'none';
+        const [label, tap] = here ? [`Delete ${name} from this phone`, () => setAsking(asking === x.id ? '' : x.id)] as const
+          : !d ? [`Download ${name}`, () => actions.download(book.id, [x.id])] as const
+            : d.state === 'held' || d.state === 'failed' ? [`${d.state === 'held' ? 'Resume' : 'Try again'} download of ${name}`, () => actions.resumeDownloads(one)] as const
+              : [`Pause download of ${name}`, () => actions.pauseDownloads(one)] as const;
         return <li key={x.id}>
           <button type="button" className={`part${current ? ' cur' : ''}`} disabled={!canPlay(s, book, i)} aria-current={current || undefined} onClick={() => play(i)}>
-            {played ? <Icon name="tick" small /> : current ? <Icon name={live && now.playing ? 'pause' : 'play'} small /> : <span />}
-            <b>{name}</b><small className="num">{current && length ? `${time(length - place.seconds)} left` : played ? 'Played' : size(x.size)}</small>
+            {current && !p?.done ? <Icon name={live && now.playing ? 'pause' : 'play'} small /> : <span />}
+            <b>{name}</b><small className="num">{current && length ? `${time(length - place.seconds)} left` : played ? 'Played' : size(x.size)}{d && `, ${describe({ state: d.state, percent, speed: d.speed }).replace(/^[A-Z]/, c => c.toLowerCase())}`}</small>
           </button>
-          {here ? <span className="ico mut" role="img" aria-label="Downloaded"><Icon name="saved" /></span>
-            : <IconButton name="get" label={`Download ${name}`} disabled={!s.online || !!job} onClick={() => actions.download(book.id, [x.id])} />}
+          <button type="button" className="ico" aria-label={label} title={label} aria-expanded={here ? asking === x.id : undefined} disabled={!here && !d && !s.online} onClick={tap}><DownloadMark state={state} percent={percent} /></button>
+          {d && <IconButton name="close" label={`Cancel download of ${name}`} onClick={() => actions.cancelDownloads(one)} />}
+          {here && asking === x.id && <ConfirmDelete books={[book]} partIds={[x.id]} bytes={x.size} onDone={() => setAsking('')} />}
         </li>;
       })}</ul>
       <FindCover book={book} />

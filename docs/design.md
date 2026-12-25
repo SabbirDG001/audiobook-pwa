@@ -27,6 +27,7 @@ What the result does not cover: it is one run of each on one iPhone, both with *
 - **Library:** the current book first, then a cover grid. Search. Filters for genre, folder, favourites, downloaded, in progress, finished.
 - **Player:** speed, sleep timer (including end of part), 15-second skip, previous and next part, lock screen controls, saved position per book.
 - **Offline:** the app and library open with no internet. Download a part or a whole book. Ask for persistent storage. Keep the app open while downloading. Parts that are not saved are disabled, not hidden.
+- **Downloads:** a bar with percentage, speed and time left for everything, and for each book. Pause, resume and cancel work for one part, one book, chosen books or all. A paused part goes on from where it stopped while the app stays open; after a restart the queue is kept, but the part in progress starts over. The download icon shows a turning ring while waiting, a filling ring while downloading and a tick when saved. Tapping the tick asks to delete that part from the phone. The app never changes or uploads anything in Drive.
 - **Backup:** save and restore favourites, progress and folder links as a file. Audio is not included.
 - **Privacy:** no server of ours and no accounts. Data stays on the phone. The app contacts Google to read folders and audio. It contacts Open Library only when someone taps "Find a cover", and sends the book title. Open Library keeps its pictures on archive.org, so those load from there.
 

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { drawnCover } from '../covers';
-import { filterBooks, type Filter } from '../library';
+import { downloadProgress, filterBooks, type Filter } from '../library';
 import { actions, canPlay, livePlace, placeOf, usePlayer, useStore, type State } from '../store';
 import type { Book } from '../types';
+import { DownloadMark } from './Download';
 import { time } from './format';
 import { Art, colours, Cover, Icon, openPlayer, Strip, Tip } from './parts';
 import { go } from './route';
@@ -31,12 +32,12 @@ function Continue({ book }: { book: Book }) {
 }
 
 function Card({ book }: { book: Book }) {
-  const s = useStore(), saved = book.parts.filter(p => s.saved.has(p.id)).length, all = saved === book.parts.length, favourite = s.favourites.has(book.id), p = s.progress.get(book.id), text = status(s, book);
-  return <button type="button" className={`card${!s.online && !saved ? ' off' : ''}`} aria-label={[book.title, book.genre, text, favourite && 'favourite', all && 'downloaded'].filter(Boolean).join(', ')} onClick={() => go(`book-${book.id}`)}>
+  const s = useStore(), saved = book.parts.filter(p => s.saved.has(p.id)).length, all = saved === book.parts.length, favourite = s.favourites.has(book.id), p = s.progress.get(book.id), text = status(s, book), getting = downloadProgress([book], s.downloads, s.saved);
+  return <button type="button" className={`card${!s.online && !saved ? ' off' : ''}`} aria-label={[book.title, book.genre, text, favourite && 'favourite', getting ? 'downloading' : all && 'downloaded'].filter(Boolean).join(', ')} onClick={() => go(`book-${book.id}`)}>
     <Cover book={book} />
     {s.covers.has(book.id) && <b className="name">{book.title}</b>}
     {p && !p.done && <Strip book={book} />}
-    <span className="line"><span>{text}</span><span>{favourite && <Icon name="heart" small filled />}{all && <Icon name="saved" small />}</span></span>
+    <span className="line"><span>{text}</span><span>{favourite && <Icon name="heart" small filled />}{getting ? <DownloadMark small state={getting.state} percent={getting.percent} /> : all && <DownloadMark small state="saved" />}</span></span>
   </button>;
 }
 
