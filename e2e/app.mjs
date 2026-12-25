@@ -75,6 +75,17 @@ const tests = {
     await choose({ name: 'b.json', mimeType: 'application/json', buffer: await (await import('node:fs/promises')).readFile(file) });
     await button(fresh.page, 'Library').click(); await button(fresh.page, /^Dracula.*favourite/).waitFor();
   },
+  async 'installs, opens without internet and never caches Drive'() {
+    const { page, context, fake } = await phone();
+    const manifest = await page.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); const m = await (await fetch(l.href)).json(); m.found = await Promise.all(m.icons.map(async i => (await fetch(new URL(i.src, l.href))).ok)); return m; });
+    assert.equal(manifest.name, 'Audacity'); assert.equal(manifest.display, 'standalone'); assert.equal(manifest.scope, '/audiobook-pwa/'); assert.ok(manifest.found.length >= 3 && manifest.found.every(Boolean)); assert.ok(manifest.icons.some(i => i.purpose === 'maskable'));
+    await page.evaluate(() => navigator.serviceWorker.ready); await page.reload();
+    await addFolder(page, 'LIB', 'My books'); await button(page, /^Frankenstein/).click(); await button(page, 'Download book').click(); await button(page, 'Remove download').waitFor();
+    fake.down = true; await context.setOffline(true); await page.goto(BASE); await page.reload();
+    await page.getByText('No internet.').waitFor(); await button(page, /^Frankenstein/).click(); await button(page, 'Start listening').click(); await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.3);
+    const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async n => (await (await caches.open(n)).keys()).map(r => r.url)))).flat());
+    assert.ok(cached.length > 5 && !cached.some(u => u.includes('googleapis')));
+  },
   async 'small and dark phones'() {
     const small = await phone({ viewport: { width: 320, height: 568 } }); await addFolder(small.page, 'LIB', 'My books');
     await button(small.page, /^Dracula/).click(); await fits(small.page, 'small book'); await button(small.page, 'Start listening').click(); await button(small.page, 'Next part').waitFor();

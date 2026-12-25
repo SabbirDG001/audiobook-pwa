@@ -1,7 +1,7 @@
 import { DriveError, fetchMedia, withRetry } from './drive';
 import type { Book, Part } from './types';
 
-const CACHE = 'audio-v1', SILENCE_MS = 60_000;
+const CACHE = 'audiobook-pwa-audio', SILENCE_MS = 60_000;
 const open = () => caches.open(CACHE);
 const keyOf = (id: string) => `audio/${id}`;
 
