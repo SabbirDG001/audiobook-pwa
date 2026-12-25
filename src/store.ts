@@ -7,7 +7,7 @@ import { DriveError, fetchMedia, getFolderName, parseFolderLink } from './drive'
 import { fixProgress, refreshBooks, removeSource as detachSource } from './library';
 import { createPlayer, type PlayerState } from './player';
 import { scanSource } from './scan';
-import type { Book, Progress, Settings, Source } from './types';
+import type { Book, Progress, Source } from './types';
 
 export type State = {
   ready: boolean; failed: boolean; adding: boolean; addProblem: string; online: boolean; sources: Source[]; books: Book[]; progress: Map<string, Progress>; favourites: Set<string>;
@@ -38,12 +38,18 @@ export const player = createPlayer({
 export const usePlayer = () => useSyncExternalStore(player.subscribe, player.getState);
 
 const downloads = createDownloader({ store: audioStore, onSaved: id => { set({ saved: new Set(state.saved).add(id) }); player.partSaved(id); } });
-let savedQueue = '[]';
+type Queued = { bookId: string; partId: string; held: boolean };
+const QUEUE = 'audiobook-pwa-queue';
+/** In localStorage, because it writes at once: a pause must hold even when the app closes in the same moment. */
+function readQueue(): Queued[] { try { return JSON.parse(localStorage.getItem(QUEUE) ?? '[]'); } catch { return []; } }
+let savedQueue = '';
 downloads.subscribe(list => {
   set({ downloads: list });
   // The queue is kept, so closing the app does not lose it.
-  const queue = JSON.stringify(list.map(d => [d.partId, d.state === 'held']));
-  if (queue !== savedQueue && state.ready) { savedQueue = queue; void saveSettings(); }
+  const queue = JSON.stringify(list.map((d): Queued => ({ bookId: d.bookId, partId: d.partId, held: d.state === 'held' })));
+  if (queue === savedQueue || !state.ready) return;
+  savedQueue = queue;
+  try { localStorage.setItem(QUEUE, queue); } catch { /* the queue is then lost when the app closes */ }
 });
 
 const findBook = (id: string) => state.books.find(b => b.id === id);
@@ -59,7 +65,7 @@ export function livePlace(s: State, now: PlayerState, book: Book): { index: numb
   const id = now.book?.id === book.id && now.book.parts[now.index]?.id;
   return id && book.parts[now.index]?.id === id ? { index: now.index, seconds: now.seconds, live: true } : { ...placeOf(s, book), live: false };
 }
-const saveSettings = () => db.settings.put({ id: 'app', speed: state.speed, currentBookId: state.currentBookId, queue: state.downloads.map(d => ({ bookId: d.bookId, partId: d.partId, held: d.state === 'held' })) });
+const saveSettings = () => db.settings.put({ id: 'app', speed: state.speed, currentBookId: state.currentBookId });
 
 async function setBooks(books: Book[]) {
   const progress = new Map(state.progress);
@@ -228,7 +234,6 @@ export async function boot() {
   addEventListener('online', update); addEventListener('offline', update);
   addEventListener('pagehide', () => player.flush());
   document.addEventListener('visibilitychange', () => { if (document.hidden) player.flush(); });
-  let queue: NonNullable<Settings['queue']> = [];
   try {
     const [sources, books, progress, favourites, durations, covers, settings, saved] = await Promise.all([
       db.sources.all(), db.books.all(), db.progress.all(), db.favourites.all(), db.durations.all(), db.covers.all(), db.settings.get('app'), audioStore.savedIds().catch(() => new Set<string>())]);
@@ -237,13 +242,12 @@ export async function boot() {
       durations: new Map(durations.map(d => [d.id, d.seconds])), covers: new Map(covers.map(c => [c.id, URL.createObjectURL(c.blob)])),
       speed: settings?.speed ?? 1, currentBookId: settings?.currentBookId,
     });
-    queue = settings?.queue ?? [];
     player.setSpeed(state.speed);
     const book = state.currentBookId && findBook(state.currentBookId);
     if (book && !state.progress.get(book.id)?.done) { const { index, seconds } = placeOf(state, book); void player.prepare(book, index, seconds); }
   } catch { return set({ failed: true }); } // An empty library here would invite overwriting the real one.
   set({ ready: true });
-  for (const q of queue) { const book = findBook(q.bookId), part = book?.parts.find(p => p.id === q.partId); if (book && part && !state.saved.has(part.id)) downloads.add(book, [part], q.held); }
+  for (const q of readQueue()) { const book = findBook(q.bookId), part = book?.parts.find(p => p.id === q.partId); if (book && part && !state.saved.has(part.id)) downloads.add(book, [part], q.held); }
   await checkFolders();
   if (state.online) await loadCovers();
 }

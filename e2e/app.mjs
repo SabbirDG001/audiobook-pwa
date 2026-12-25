@@ -151,7 +151,10 @@ const tests = {
     await button(page, 'Downloads').click(); const all = page.getByRole('region', { name: 'All downloads' }); await all.getByText(/%, \d+ [KM]B\/s/).waitFor(); await shot('dl-list'); await fits(page, 'downloads');
     await page.setViewportSize({ width: 320, height: 640 }); await page.emulateMedia({ colorScheme: 'dark' }); await fits(page, 'small downloads'); await shot('dl-small'); await page.goBack(); await button(page, 'Pause').first().waitFor(); await fits(page, 'small book'); await page.locator('.part').last().scrollIntoViewIfNeeded(); await shot('dl-small-book'); await button(page, 'Downloads').click();
     await button(page, 'Pause all').click(); await button(page, 'Resume all').waitFor(); assert.equal(await page.locator('.dl.held').count(), 3);
-    await page.reload(); await button(page, 'Resume all').waitFor(); await shot('dl-paused');
+    await button(page, 'Resume all').click(); const pauseAll = await button(page, 'Pause all').elementHandle();
+    // Closing the app in the same moment, before the database has finished, must not lose the pause.
+    await Promise.all([page.waitForEvent('load'), pauseAll.evaluate(b => { IDBDatabase.prototype.transaction = () => { throw new Error('closing'); }; b.click(); location.reload(); })]);
+    await button(page, 'Resume all').waitFor(); await shot('dl-paused');
     await button(page, 'Select').click(); await page.getByRole('checkbox', { name: /গল্পগুচ্ছ/ }).check(); const chosen = page.getByRole('region', { name: 'Selected books' }); await button(chosen, 'Resume').click(); await button(chosen, 'Pause').waitFor(); await shot('dl-select');
     await button(chosen, 'Cancel').click(); await page.getByRole('checkbox', { name: /গল্পগুচ্ছ/ }).waitFor({ state: 'detached' });
     await button(chosen, 'Select all').click(); await button(chosen, 'Cancel').click(); await button(chosen, 'Delete').click(); await button(chosen, 'Delete now').click();
