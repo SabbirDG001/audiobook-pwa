@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Audiobook app preview</title>
+<meta name="claude:search" content="Clickable design preview of an offline audiobook player for phones. Browse a cover grid, filter it, open a book, play parts, manage downloads and add Google Drive folders. Flat colourful poster covers on white or dark plum. Sample books, no sound.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wdth,wght@75..125,400..800&family=Anek+Latin:wdth,wght@75..125,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1220);--soft:light-dark(#f2edf5,#2a1f32);--line:light-dark(#d9d0de,#43344d);--ink:light-dark(#24122e,#f6eff9);--mut:light-dark(#655470,#bdaec6);--bad:light-dark(#a81c2b,#ff9c9c);--nav:64px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Anek Latin","Anek Bangla",system-ui,sans-serif;overflow-x:clip;accent-color:var(--ink)}
+::selection{background:var(--ink);color:var(--bg)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:start;touch-action:manipulation}
+button:disabled{cursor:default;opacity:.45}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+h1,h2,p{margin:0}h1{font-size:32px;line-height:1.05;font-weight:750;letter-spacing:-.02em}h2{font-size:20px;line-height:1.2;font-weight:700}
+svg{display:block}.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.i.s{width:18px;height:18px}.f{fill:currentColor}
+.mut{color:var(--mut)}.num{font-variant-numeric:tabular-nums}
+.note{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;padding:4px 16px;background:var(--ink);color:var(--bg);font-size:14px}
+.note div{display:flex;gap:16px}.note button{min-height:44px;text-decoration:underline;text-underline-offset:4px}
+main{max-width:1120px;margin:auto;padding:20px 16px calc(var(--nav) + 104px)}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:12px;font-weight:650;border:1.5px solid var(--line)}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ico{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;flex:none}
+@media(hover:hover){.btn:not(.main):hover,.ico:hover{background:var(--soft)}.btn.main:hover{opacity:.88}.part:hover{background:var(--soft)}}
+/* covers */
+.cover{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--b);color:var(--f);container-type:inline-size}
+.cover svg{position:absolute;inset:0;width:100%;height:100%}
+.cover b{position:absolute;inset:7cqw 7cqw auto;font-weight:800;font-stretch:84%;line-height:.98;letter-spacing:-.02em;font-size:var(--z);text-wrap:balance;overflow-wrap:break-word}
+.strip{display:flex;gap:var(--g,2px);height:6px}.strip i{flex:1;background:color-mix(in srgb,currentColor 26%,transparent);border-radius:1px;overflow:hidden}.strip u{display:block;height:100%;background:currentColor}
+/* continue */
+.now{position:relative;display:grid;align-content:end;min-height:300px;container-type:inline-size;margin:0 -16px 20px;padding:20px 16px;background:var(--b);color:var(--f);overflow:hidden}
+.now>svg{position:absolute;left:0;top:calc(112px - 52cqw);width:100%;aspect-ratio:1}
+.now .open{position:absolute;inset:0;z-index:1}.now .open:focus-visible{outline-offset:-6px}
+.now h2{position:absolute;left:16px;top:18px;right:16px;font-size:36px;line-height:.98;font-weight:800;font-stretch:88%;letter-spacing:-.02em;max-width:11em;text-wrap:balance}
+.bar{position:relative;display:flex;gap:14px;align-items:center;background:var(--b);margin:0 -16px -20px;padding:14px 16px}
+.bar>div{flex:1;display:grid;gap:8px}.round{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--f);color:var(--b);flex:none;position:relative;z-index:2;transition:transform .16s cubic-bezier(.2,.8,.2,1)}.round:active{transform:scale(.94)}
+.now .round:focus-visible{outline-color:var(--f)}
+/* filters */
+.search{display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:12px;background:var(--soft)}.search input{flex:1;height:48px;border:0;background:none;outline:0}.search:focus-within{outline:3px solid var(--ink)}
+input::placeholder{color:var(--mut);opacity:1}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 20px;padding:4px 16px;scrollbar-width:none}
+.chip{flex:none;display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--line);font-weight:550;background:var(--bg)}
+.chip[aria-pressed=true],select.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:22px 14px}
+.card{display:grid;gap:8px;align-content:start;width:100%}.card p{display:flex;justify-content:space-between;gap:6px;font-size:14px;line-height:1.3}.card span{display:flex;gap:5px}.off{opacity:.4}
+/* book */
+.book{display:grid;gap:20px}.book .cover{width:min(100%,360px);margin:auto}.acts{display:flex;flex-wrap:wrap;gap:10px}.acts .main{flex:1 1 180px}
+.rows{list-style:none;margin:8px 0 0;padding:0}.rows>li{border-top:1px solid var(--line);display:flex;align-items:center;gap:6px}
+.part{flex:1;display:grid;grid-template-columns:28px 1fr;gap:2px 10px;align-items:center;padding:12px 6px;min-height:60px;border-radius:8px}.part small{grid-column:2;font-size:14px;color:var(--mut)}.part.cur b{font-weight:800}.part b{font-weight:550}
+/* downloads, folders */
+.row{display:grid;grid-template-columns:64px 1fr auto;gap:14px;align-items:center;width:100%;padding:14px 0}.row .cover{border-radius:7px}
+.meter{height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:12px 0 8px}.meter i{display:block;height:100%;background:var(--ink)}
+.tip{display:flex;gap:10px;padding:12px 14px;border-radius:12px;background:var(--soft);margin:16px 0}
+form{display:grid;gap:14px;max-width:560px}label{display:grid;gap:6px;font-weight:600}label input{height:50px;border:1.5px solid var(--mut);border-radius:12px;padding:0 14px;background:var(--bg);font-weight:400}label input[aria-invalid=true]{border-color:var(--bad)}
+.err{color:var(--bad);font-weight:550}ol{margin:0;padding-left:1.3em;display:grid;gap:6px}section{margin-top:32px}
+.empty{padding:32px 0;display:grid;gap:12px;justify-items:start;max-width:46ch}
+.first{position:relative;margin:-20px -16px 24px;height:230px;background:#232b5c;color:#fff;overflow:hidden}.first svg{position:absolute;inset:52px 0 auto;width:100%;height:100%}.first h1{position:absolute;left:16px;top:22px;font-size:38px;font-weight:800;max-width:9em}
+/* nav, mini */
+nav{position:fixed;inset:auto 0 0;z-index:5;display:flex;justify-content:center;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;max-width:180px;height:var(--nav);display:grid;place-items:center;align-content:center;gap:3px;font-size:13px;font-weight:550;color:var(--mut)}nav button[aria-current]{color:var(--ink);font-weight:750}nav button[aria-current] .i{fill:currentColor}nav :focus-visible{outline-offset:-4px}
+#mini{position:fixed;inset:auto 8px calc(var(--nav) + 8px + env(safe-area-inset-bottom));z-index:4;max-width:720px;margin:auto;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--b);color:var(--f)}
+#mini .open{flex:1;display:grid;gap:6px}#mini b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* player */
+dialog{border:0;padding:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;background:var(--bg);color:var(--ink)}
+dialog[open]{display:flex;flex-direction:column;animation:up .26s cubic-bezier(.2,.8,.2,1)}@keyframes up{from{transform:translateY(8%);opacity:.4}}
+.poster{position:relative;flex:1;min-height:170px;background:var(--b);color:var(--f);overflow:hidden}.poster>svg{position:absolute;inset:0;width:100%;height:100%}
+.poster .top{position:relative;padding:8px 8px 0;margin:0}.poster h2{position:relative;padding:4px 20px;font-size:clamp(34px,10.5vw,52px);line-height:.96;font-weight:800;font-stretch:86%;letter-spacing:-.025em;text-wrap:balance;max-width:11em}
+.ctl{padding:18px 20px calc(16px + env(safe-area-inset-bottom));display:grid;gap:12px;width:100%;max-width:560px;margin:auto}
+.ctl .strip{height:10px}.between{display:flex;justify-content:space-between;align-items:center;gap:8px}
+input[type=range]{width:100%;height:32px;margin:0}
+.ctl .round{width:76px;height:76px;background:var(--ink);color:var(--bg)}.ctl .round .i{width:34px;height:34px}.ctl .ico{width:56px;height:56px;font-weight:700;font-size:13px;position:relative}.ctl .ico .i{width:30px;height:30px}
+.skip span{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;padding-top:2px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.opts .chip{padding:0 12px}
+.tools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.tools .btn{padding:0 6px;font-size:15px}.tools [aria-expanded=true]{background:var(--soft)}
+@media(min-width:760px){main{padding-inline:32px}.now,.first{margin-inline:0;border-radius:16px}.first{margin-top:0}.book{grid-template-columns:320px 1fr;gap:40px;align-items:start}.book .cover{position:sticky;top:24px}.now{padding-inline:24px}.now h2,.first h1{left:24px}dialog[open]{flex-direction:row}.poster{flex:1}.ctl{flex:1;align-content:center;margin:0 auto;padding:32px}.poster h2{font-size:52px}}
+@media(max-width:359px){.ctl .ico{width:44px;height:44px}.ctl .round{width:68px;height:68px}.tools .btn{font-size:14px;text-align:center;line-height:1.1}}
+@media(max-height:640px) and (max-width:759px){.poster{min-height:120px}.poster h2{font-size:28px}.ctl{gap:6px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="note"><span>Design preview: sample books, no sound</span><div><button id="p-first" data-a="demo-first">First run</button><button id="p-off" data-a="demo-off" aria-pressed="false">No internet</button></div></div>
+<main id="main"></main>
+<div id="mini" hidden></div>
+<nav id="nav" aria-label="Main"></nav>
+<dialog id="player" aria-label="Player"></dialog>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const P={back:'<path d="M15 5l-7 7 7 7"/>',down:'<path d="M5 9l7 7 7-7"/>',play:'<path class="f" d="M7 4.5v15l12-7.5z"/>',pause:'<path d="M8 5v14M16 5v14" stroke-width="4"/>',heart:'<path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z"/>',get:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',lib:'<path d="M4 4h5v16H4zM11 4h4v16h-4zM17.5 5l3 14.5"/>',dir:'<path d="M3 6h6l2 3h10v10H3z"/>',saved:'<circle class="f" cx="12" cy="12" r="9.500"/><path style="stroke:var(--bg)" d="M12 7v9M8.500 12.500L12 16l3.500-3.500"/>',find:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',prev:'<path class="f" d="M18 5v14L8 12z"/><path d="M6 5v14"/>',next:'<path class="f" d="M6 5v14l10-7z"/><path d="M18 5v14"/>',rew:'<path d="M5.5 7.5A8.5 8.5 0 1 1 3.5 13M5 3v5h5"/>',fwd:'<path d="M18.500 7.500A8.500 8.500 0 1 0 20.500 13M19 3v5h-5"/>',bin:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.500v.1"/>'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+// Cover colours: ground, text, shape, second shape
+const C={red:['#b3202e','#fff','#ff9b85','#7a0f20'],blue:['#14467c','#fff','#6fb7e9','#0c2d55'],yellow:['#f5bd12','#2a1a00','#d9480f','#fff0b8'],green:['#0f5b46','#fff','#8fd3a4','#083a2d'],plum:['#5c2a72','#fff','#e58fc1','#3c174d'],sky:['#8fcdf0','#0d2740','#1f62a8','#fff'],coral:['#ff8f6b','#3a0f08','#b3202e','#ffd9c2'],navy:['#232b5c','#fff','#f5bd12','#4a57a8']};
+const M={sun:(a,b)=>`<circle cx="62" cy="100" r="46" fill="${b}"/><circle cx="62" cy="100" r="32" fill="${a}"/><circle cx="62" cy="100" r="16" fill="${b}"/>`,
+waves:(a,b)=>[[56,a],[70,b],[84,a]].map(([y,c])=>`<path fill="${c}" d="M0 ${y}q12.500-11 25 0t25 0 25 0 25 0V100H0z"/>`).join(''),
+steps:(a,b)=>[0,1,2,3,4].map(i=>`<path fill="${i%2?b:a}" d="M${i*20} ${90-i*9}h20V100h-20z"/>`).join(''),
+moon:(a,b)=>`<circle cx="70" cy="74" r="22" fill="${a}"/><path fill="${b}" d="M0 100V84l18-10 16 12 20-14 22 16 24-10v22z"/>`,
+arches:(a,b)=>[0,1,2].map(i=>`<path fill="${i%2?b:a}" d="M${i*33.4} 100V74a16.700 16.700 0 0 1 33.400 0v26z"/><path fill="${i%2?a:b}" d="M${i*33.4+9} 100V77a7.700 7.700 0 0 1 15.400 0v23z"/>`).join(''),
+peaks:(a,b)=>`<path fill="${b}" d="M-5 100l35-46 35 46z"/><path fill="${a}" d="M35 100l34-36 36 36z"/>`,
+rays:(a,b)=>[0,1,2,3,4,5].map(i=>`<path fill="${i%2?b:a}" d="M0 100L100 ${52+i*8}V${60+i*8}z"/>`).join('')};
+const art=(b,fit='xMidYMax slice')=>`<svg viewBox="0 0 100 100" preserveAspectRatio="${fit}" aria-hidden="true">${M[b.m](C[b.c][2],C[b.c][3])}</svg>`;
+const col=b=>`--b:${C[b.c][0]};--f:${C[b.c][1]}`;
+const cover=b=>`<div class="cover" style="${col(b)};--z:${b.t.length<13?18:b.t.length<25?14.5:12}cqw">${art(b)}<b aria-hidden="true">${esc(b.t)}</b></div>`;
+const seed=[['The Hound of the Baskervilles','Mystery',15,'green','moon',0,[3,720]],['Treasure Island','Adventure',12,'sky','waves',0,[7,300],1],['Frankenstein','Horror',9,'red','rays',1],['গল্পগুচ্ছ','Short stories',18,'yellow','sun',1,null,1],['Pride and Prejudice','Romance',14,'coral','arches',0,'done'],['The Time Machine','Science fiction',6,'navy','sun',0],['Dracula','Horror',16,'plum','peaks',1,[1,900]],['Twenty Thousand Leagues Under the Sea','Adventure',20,'blue','waves',0],['The Jungle Book','Children',8,'yellow','peaks',1],['Meditations','Philosophy',12,'sky','steps',0,'done']];
+const fresh=()=>({view:'library',id:null,cur:0,playing:false,started:false,speed:1,sleep:0,flt:'all',genre:'',folder:'',q:'',panel:'',offline:false,err:'',ask:-1,
+folders:[{n:'My books',on:1},{n:"A friend's shelf",on:1}],jobs:{7:35},
+books:seed.map(([t,g,n,c,m,f,p,fav],id)=>({id,t,g,c,m,f,fav:!!fav,done:p==='done',at:p&&p!=='done'?p:null,mb:Array.from({length:n},(_,i)=>16+(id*7+i*11)%19),dl:id===0||id===5?Array.from({length:n},(_,i)=>i):id===1?[7,8,9]:id===7?[0,1,2,3,4,5,6]:[]}))});
+let S=fresh();
+const B=()=>S.books[S.cur],secs=(b,i)=>b.mb[i]*62,tm=s=>{s=Math.max(0,Math.floor(s));return`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`},sum=a=>a.reduce((x,y)=>x+y,0),pt=i=>`Part ${String(i+1).padStart(2,'0')}`;
+const fill=(b,i)=>b.done?100:!b.at?0:i<b.at[0]?100:i>b.at[0]?0:b.at[1]/secs(b,i)*100;
+const strip=b=>`<div class="strip" style="--g:${b.mb.length>16?1:2}px" aria-hidden="true">${b.mb.map((m,i)=>`<i style="flex-grow:${m}"><u ${b.at&&i===b.at[0]&&b.id===S.cur?'data-live':''} style="width:${fill(b,i)}%"></u></i>`).join('')}</div>`;
+const full=b=>b.dl.length===b.mb.length,can=(b,i)=>!S.offline||b.dl.includes(i);
+const stat=b=>b.done?'Finished':b.at?`${pt(b.at[0])} of ${b.mb.length}`:`${b.mb.length} parts`;
+const left=b=>tm(secs(b,b.at[0])-b.at[1])+' left';
+const shown=()=>S.books.filter(b=>S.folders[b.f]?.on&&(!S.genre||b.g===S.genre)&&(S.folder===''||b.f==S.folder)&&b.t.toLowerCase().includes(S.q.toLowerCase().trim())&&({all:1,prog:!!b.at,fav:b.fav,dl:b.dl.length>0,done:b.done})[S.flt]);
+const grid=()=>{const l=shown();return l.length?`<div class="grid">${l.map(b=>`<button class="card ${S.offline&&!b.dl.length?'off':''}" id="c${b.id}" data-a="book" data-v="${b.id}" aria-label="${esc(b.t)}, ${b.g}, ${stat(b)}${b.fav?', favourite':''}${full(b)?', downloaded':''}">${cover(b)}${b.at?strip(b):''}<p><span>${stat(b)}</span><span>${b.fav?ic('heart','s f'):''}${full(b)?ic('saved','s'):''}</span></p></button>`).join('')}</div>`:`<div class="empty"><h2>No books match</h2><p>Try another word or remove a filter.</p><button class="btn" id="clr" data-a="clear">Clear search and filters</button></div>`};
+const V={
+library(){if(!S.folders.some(f=>f.on))return V.first();const b=B(),live=S.folders[b.f].on&&b.at;return`<div class="top"><h1>Library</h1></div>
+${S.offline?`<p class="tip">${ic('info')}<span>No internet. Downloaded parts still play. Faded books need a connection.</span></p>`:''}
+${live?`<div class="now" id="now" style="${col(b)}">${art(b)}<button class="open" id="nowopen" data-a="open" aria-label="Open player for ${esc(b.t)}"></button><h2>${esc(b.t)}</h2><div class="bar" style="background:${C[b.c][3]}"><button class="round" id="nowplay" data-a="play" aria-label="${S.playing?'Pause':'Resume'}">${ic(S.playing?'pause':'play')}</button><div><span class="num">${pt(b.at[0])} of ${b.mb.length}, <span data-left>${left(b)}</span></span>${strip(b)}</div></div></div>`:''}
+<div class="search">${ic('find')}<input id="q" type="search" placeholder="Search books" aria-label="Search books" value="${esc(S.q)}"></div>
+<div class="chips">${[['all','All'],['prog','In progress'],['fav','Favourites'],['dl','Downloaded'],['done','Finished']].map(([k,l])=>`<button class="chip" id="f-${k}" data-a="flt" data-v="${k}" aria-pressed="${S.flt===k}">${l}</button>`).join('')}
+<select class="chip ${S.genre?'on':''}" id="genre" aria-label="Genre"><option value="">Any genre</option>${[...new Set(S.books.map(b=>b.g))].sort().map(g=>`<option ${g===S.genre?'selected':''}>${g}</option>`).join('')}</select>
+<select class="chip ${S.folder!==''?'on':''}" id="folder" aria-label="Folder"><option value="">Any folder</option>${S.folders.map((f,i)=>f.on?`<option value="${i}" ${String(i)===S.folder?'selected':''}>${esc(f.n)}</option>`:'').join('')}</select></div>
+<div id="grid">${grid()}</div>`},
+first(){return`<div class="first">${art({c:'navy',m:'sun'})}<h1>Add a folder to fill your library</h1></div>${add()}`},
+book(){const b=S.books[S.id],mb=sum(b.mb),job=S.jobs[b.id];return`<div class="top"><button class="ico" id="bk" data-a="go" data-v="library" aria-label="Back to library">${ic('back')}</button><button class="ico" id="fav" data-a="fav" aria-pressed="${b.fav}" aria-label="Favourite">${ic('heart',b.fav?'f':'')}</button></div>
+<div class="book">${cover(b)}<div><h1>${esc(b.t)}</h1><p class="mut" style="margin:8px 0 14px">${b.g}, ${b.mb.length} parts, ${mb} MB, from ${esc(S.folders[b.f].n)}</p>${b.at?strip(b):''}
+<div class="acts" style="margin:16px 0 24px"><button class="btn main" id="go" data-a="start" data-v="${b.at?b.at[0]:0}" ${can(b,b.at?b.at[0]:0)?'':'disabled'}>${ic('play')}${b.at?`Resume ${pt(b.at[0])}`:b.done?'Listen again':'Start listening'}</button>
+${job!=null?`<button class="btn" id="dl" data-a="stop">Stop download, ${b.dl.length} of ${b.mb.length}</button>`:full(b)?`<button class="btn" id="dl" data-a="rm" data-v="${b.id}">${ic('bin')}Remove download</button>`:`<button class="btn" id="dl" data-a="dl" ${S.offline?'disabled':''}>${ic('get')}Download ${b.dl.length?'the rest':'book'}</button>`}</div>
+${S.offline&&!full(b)?`<p class="tip">${ic('info')}<span>No internet. You can play the parts marked as downloaded.</span></p>`:''}
+<h2>Parts</h2><ul class="rows">${b.mb.map((m,i)=>{const cur=b.at&&i===b.at[0],d=b.dl.includes(i),w=fill(b,i);return`<li><button class="part ${cur?'cur':''}" id="p${i}" data-a="start" data-v="${i}" ${can(b,i)?'':'disabled'}>${w===100?ic('ok','s'):cur?ic(S.playing&&b.id===S.cur?'pause':'play','s'):'<span></span>'}<b>${pt(i)}</b><small class="num">${cur?left(b):w===100?'Played':m+' MB'}</small></button>${d?`<span class="ico mut" role="img" aria-label="Downloaded">${ic('saved')}</span>`:`<button class="ico" id="d${i}" data-a="dl1" data-v="${i}" ${S.offline?'disabled':''} aria-label="Download ${pt(i)}">${ic('get')}</button>`}</li>`}).join('')}</ul></div></div>`},
+downloads(){const l=S.books.filter(b=>b.dl.length||S.jobs[b.id]!=null),size=b=>sum(b.dl.map(i=>b.mb[i])),t=sum(l.map(size));return`<div class="top"><h1>Downloads</h1></div><p><b class="num">${(t/1000).toFixed(1)} GB</b> used of about 8 GB available to this app</p><div class="meter"><i style="width:${t/80}%"></i></div>
+${Object.keys(S.jobs).length?`<p class="tip">${ic('info')}<span>${S.offline?'Paused. Downloads continue when the internet is back.':'Keep the app open and the screen on until downloads finish.'}</span></p>`:''}
+${l.length?`<ul class="rows">${l.map(b=>`<li><div class="row">${cover(b)}<button data-a="book" data-v="${b.id}" id="o${b.id}"><b>${esc(b.t)}</b><br><span class="mut num">${b.dl.length} of ${b.mb.length} parts, ${size(b)} MB</span>${S.jobs[b.id]!=null?`<div class="meter" style="height:6px;margin:8px 0 0"><i data-job="${b.id}" style="width:${(b.dl.length+S.jobs[b.id]/100)/b.mb.length*100}%"></i></div>`:''}</button><button class="ico" id="r${b.id}" data-a="rm" data-v="${b.id}" aria-label="Remove download of ${esc(b.t)}">${ic('bin')}</button></div></li>`).join('')}</ul>`:`<div class="empty"><h2>Nothing downloaded yet</h2><p>Open a book and tap Download book to listen without internet.</p></div>`}`},
+folders(){return`<div class="top"><h1>Folders</h1></div><ul class="rows">${S.folders.map((f,i)=>f.on?`<li style="flex-wrap:wrap;padding:12px 0">${ic('dir')}<div style="flex:1;padding-left:8px"><b>${esc(f.n)}</b><br><span class="mut">${S.books.filter(b=>b.f===i).length} books, checked today</span></div>${S.ask===i?`<div style="flex:1 0 100%;display:grid;gap:10px;padding-top:10px"><p>Remove this folder? Your Drive files are not touched.</p><div class="acts"><button class="btn" id="k${i}" data-a="rmf" data-v="${i}">Remove, keep downloads</button><button class="btn" id="z${i}" data-a="rmfd" data-v="${i}">Remove both</button><button class="btn" id="n${i}" data-a="ask" data-v="-1">Cancel</button></div></div>`:`<button class="ico" id="x${i}" data-a="ask" data-v="${i}" aria-label="Remove ${esc(f.n)}">${ic('bin')}</button>`}</li>`:'').join('')}</ul>
+<section><h2 style="margin-bottom:14px">Add a folder</h2>${add()}</section>
+<section><h2>Backup</h2><p style="margin:6px 0 14px;max-width:60ch">Save your favourites, places and folder links to a file, or bring them back on a new phone. Audio is not included.</p><div class="acts"><button class="btn" id="ex" data-a="soon">Save backup</button><button class="btn" id="im" data-a="soon">Restore backup</button></div><p role="status" id="soon" class="mut" style="margin-top:10px"></p></section>`}};
+const add=()=>`<form id="add" novalidate><label>Google Drive folder link<input id="link" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…" aria-invalid="${!!S.err}" aria-describedby="err"></label><p class="err" id="err" role="alert">${S.err}</p><label>Name for this folder<input id="name" autocomplete="off" placeholder="My books"></label><button class="btn main" id="addb">Check and add folder</button><div><h2 style="margin:10px 0 8px">Getting the link</h2><ol><li>Open the folder in Google Drive and tap Share.</li><li>Set General access to “Anyone with the link”, Viewer.</li><li>Tap Copy link and paste it here.</li></ol></div></form>`;
+function mini(){const b=B(),n=$('now'),r=n?.getBoundingClientRect(),show=S.started&&b.at&&!(r&&r.bottom>60);$('mini').hidden=!show;if(show){$('mini').style.cssText=col(b);if($('mini').dataset.k!==b.id+'|'+S.playing+b.at[0]){$('mini').dataset.k=b.id+'|'+S.playing+b.at[0];$('mini').innerHTML=`<button class="open" id="mo" data-a="open" aria-label="Open player"><b>${esc(b.t)}, ${pt(b.at[0])}</b>${strip(b)}</button><button class="ico" id="mp" data-a="play" aria-label="${S.playing?'Pause':'Play'}">${ic(S.playing?'pause':'play')}</button>`}}}
+function draw(top){const f=document.activeElement?.id;$('main').innerHTML=V[S.view]();
+$('nav').innerHTML=[['library','Library','lib'],['downloads','Downloads','get'],['folders','Folders','dir']].map(([k,l,i])=>`<button id="v-${k}" data-a="go" data-v="${k}" ${S.view===k||(k==='library'&&S.view==='book')?'aria-current="page"':''}>${ic(i)}${l}</button>`).join('');
+$('p-off').textContent=S.offline?'Back online':'No internet';$('p-off').setAttribute('aria-pressed',S.offline);
+$('mini').dataset.k='';if(top)scrollTo(0,0);mini();if($('player').open)player();if(f&&$(f))$(f).focus({preventScroll:true})}
+function player(){const b=B(),f=document.activeElement?.id,i=b.at[0],n=b.mb.length,opt=(a,l,v,on)=>`<button class="chip" id="${a}${v}" data-a="${a}" data-v="${v}" aria-pressed="${on}">${l}</button>`;
+$('player').innerHTML=`<div class="poster" style="${col(b)}">${art(b)}<div class="top"><button class="ico" id="cl" data-a="close" aria-label="Close player">${ic('down')}</button><button class="ico" id="pf" data-a="pfav" aria-pressed="${b.fav}" aria-label="Favourite">${ic('heart',b.fav?'f':'')}</button></div><h2>${esc(b.t)}</h2></div>
+<div class="ctl"><div class="between"><h2>${pt(i)} <span class="mut" style="font-weight:500">of ${n}</span></h2><span class="mut">${b.dl.includes(i)?'Downloaded':'Streaming'}</span></div>${strip(b)}
+<div><input type="range" id="seek" min="0" max="${secs(b,i)}" value="${b.at[1]}" aria-label="Position in part"><div class="between num"><span data-pos>${tm(b.at[1])}</span><span data-left>${left(b)}</span></div></div>
+<div class="between"><button class="ico" id="pv" data-a="jump" data-v="-1" ${i&&can(b,i-1)?'':'disabled'} aria-label="Previous part">${ic('prev')}</button><button class="ico skip" id="rw" data-a="skip" data-v="-15" aria-label="Back 15 seconds">${ic('rew')}<span>15</span></button><button class="round" id="pp" data-a="play" aria-label="${S.playing?'Pause':'Play'}">${ic(S.playing?'pause':'play')}</button><button class="ico skip" id="fw" data-a="skip" data-v="15" aria-label="Forward 15 seconds">${ic('fwd')}<span>15</span></button><button class="ico" id="nx" data-a="jump" data-v="1" ${i<n-1&&can(b,i+1)?'':'disabled'} aria-label="Next part">${ic('next')}</button></div>
+${S.panel==='speed'?`<div class="opts">${[.8,1,1.2,1.5,1.75,2].map(v=>opt('speed',v+'×',v,S.speed===v)).join('')}</div>`:S.panel==='sleep'?`<div class="opts">${[[0,'Off'],[15,'15 min'],[30,'30 min'],[60,'1 hour'],[-1,'End of part']].map(([v,l])=>opt('sleep',l,v,S.sleep===v)).join('')}</div>`:''}
+<div class="tools"><button class="btn" id="t1" data-a="panel" data-v="speed" aria-expanded="${S.panel==='speed'}">Speed ${S.speed}×</button><button class="btn" id="t2" data-a="panel" data-v="sleep" aria-expanded="${S.panel==='sleep'}">${S.sleep===0?'Sleep timer':S.sleep<0?'Stops at end':'Sleep '+S.sleep+' min'}</button><button class="btn" id="t3" data-a="parts">All parts</button></div></div>`;if(f&&$(f))$(f).focus()}
+const live=()=>{const b=B();if(!b.at)return;document.querySelectorAll('[data-live]').forEach(e=>e.style.width=fill(b,b.at[0])+'%');document.querySelectorAll('[data-left]').forEach(e=>e.textContent=left(b));document.querySelectorAll('[data-pos]').forEach(e=>e.textContent=tm(b.at[1]));if($('seek')&&document.activeElement!==$('seek'))$('seek').value=b.at[1]};
+function set(i,s){const b=B();if(i>=b.mb.length){b.at=null;b.done=true;S.playing=false;$('player').close();return draw()}b.at=[i,s];b.done=false;draw()}
+const A={go(v){S.view=v;S.ask=-1;S.err='';draw(1)},book(v){S.id=+v;S.view='book';draw(1)},flt(v){S.flt=v;draw()},clear(){S.flt='all';S.genre=S.folder=S.q='';draw()},
+fav(){const b=S.books[S.id];b.fav=!b.fav;draw()},pfav(){B().fav=!B().fav;draw()},open(){if(!$('player').open)$('player').showModal();player()},close(){$('player').close()},
+play(){const b=B();if(!S.playing&&!can(b,b.at[0]))return;S.playing=!S.playing;S.started=true;draw()},
+start(v){const same=S.cur===S.id,b=S.books[S.id];S.cur=S.id;const i=+v;if(same&&S.playing&&b.at&&b.at[0]===i){S.playing=false;return draw()}if(!b.at||b.at[0]!==i)b.at=[i,0];b.done=false;S.playing=S.started=true;draw();A.open()},
+skip(v){const b=B();b.at[1]=Math.min(secs(b,b.at[0])-1,Math.max(0,b.at[1]+ +v));live()},jump(v){set(B().at[0]+ +v,0)},panel(v){S.panel=S.panel===v?'':v;player()},speed(v){S.speed=+v;player()},sleep(v){S.sleep=+v;player()},parts(){$('player').close();A.book(S.cur)},
+dl(){S.jobs[S.id]=0;draw()},stop(){delete S.jobs[S.id];draw()},dl1(v){const b=S.books[S.id];b.dl.push(+v);draw()},rm(v){S.books[v].dl=[];delete S.jobs[v];draw()},
+ask(v){S.ask=+v;draw()},rmf(v){S.folders[v].on=0;S.folder='';S.ask=-1;if(B().f==v)S.playing=S.started=false;S.books.forEach(b=>{if(b.f==v)delete S.jobs[b.id]});draw(1)},rmfd(v){S.books.forEach(b=>{if(b.f==v)b.dl=[]});A.rmf(v)},
+soon(){$('soon').textContent='This works in the real app. The preview has nothing to save.'},
+'demo-first'(){S=fresh();S.folders.forEach(f=>f.on=0);draw(1)},'demo-off'(){S.offline=!S.offline;if(S.offline&&B().at&&!can(B(),B().at[0]))S.playing=false;draw()}};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&!t.disabled)A[t.dataset.a](t.dataset.v)});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('grid').innerHTML=grid()}if(e.target.id==='seek'){B().at[1]=+e.target.value;live()}});
+document.addEventListener('change',e=>{if(e.target.id==='genre'||e.target.id==='folder'){S[e.target.id]=e.target.value;draw()}});
+document.addEventListener('submit',e=>{e.preventDefault();const l=$('link').value.trim(),n=$('name').value.trim();S.err=!l?'Paste a folder link first.':!/^https:\/\/drive\.google\.com\/(drive\/(u\/\d+\/)?folders\/|open\?id=)[\w-]+/.test(l)?'That is not a Drive folder link. Open the folder in Drive, tap Share, then Copy link.':S.offline?'No internet. Connect, then try again.':'';
+if(S.err){$('err').textContent=S.err;$('link').setAttribute('aria-invalid','true');return $('link').focus()}
+const k=S.folders.findIndex(f=>!f.on);if(k<0){$('err').textContent='The link looks right. The preview has only two sample folders, and both are already added.';return}S.folders[k]={n:n||'My books',on:1};if(S.folders.every((f,i)=>i===k||!f.on)){const b=S.books.find(b=>b.f===k&&b.at);if(b)S.cur=b.id}S.view='library';draw(1)});
+addEventListener('scroll',mini,{passive:true});
+setInterval(()=>{let re=false;if(S.playing){const b=B();b.at[1]+=S.speed;if(b.at[1]>=secs(b,b.at[0])){const nx=b.at[0]+1;if(S.sleep<0||(nx<b.mb.length&&!can(b,nx)))S.playing=false,S.sleep=0;set(nx,0)}else live()}
+if(!S.offline)for(const id in S.jobs){const b=S.books[id];S.jobs[id]+=20;if(S.jobs[id]>=100){S.jobs[id]=0;const m=b.mb.findIndex((_,i)=>!b.dl.includes(i));if(m>=0)b.dl.push(m);if(full(b))delete S.jobs[id];if(S.view==='downloads'||(S.view==='book'&&S.id==id))re=true}else document.querySelectorAll(`[data-job="${id}"]`).forEach(e=>e.style.width=(b.dl.length+S.jobs[id]/100)/b.mb.length*100+'%')}
+if(re)draw()},1000);
+const boot=d=>{if(d?.S?.books)S=d.S;draw()},hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));hot?.ready?hot.ready(boot):boot(hot?.data);
+}</script></body></html>
