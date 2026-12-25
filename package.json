@@ -8,7 +8,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "e2e": "node e2e/app.mjs"
+    "e2e": "VITE_DRIVE_KEY=test-key vite build --outDir dist && node e2e/app.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anek-bangla": "^5.3.1",

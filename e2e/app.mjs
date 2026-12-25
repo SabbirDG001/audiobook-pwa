@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { BASE, fakeDrive, serve } from './server.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const server = await serve(), browser = await chromium.launch(), errors = [];
+const shots = process.env.SHOTS;
+async function phone(options = {}) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, ...options }), fake = await fakeDrive(context), page = await context.newPage();
+  page.setDefaultTimeout(8000); page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/ERR_INTERNET|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  await page.goto(BASE);
+  return { context, fake, page, shot: async n => { if (shots) { await page.waitForTimeout(350); await page.screenshot({ path: `${shots}/${n}.png` }); } } };
+}
+const button = (page, name) => page.getByRole('button', { name });
+async function addFolder(page, id, name) {
+  await page.getByLabel('Google Drive folder link').fill(!/^[A-Z]+$/.test(id) ? id : `https://drive.google.com/drive/folders/${id}?usp=sharing`);
+  if (name) await page.getByLabel('Name for this folder').fill(name);
+  await button(page, 'Check and add folder').click();
+}
+const fits = async (page, where) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${where} scrolls sideways`);
+const tests = {
+  async 'first run, library and filters'() {
+    const { page, fake, shot } = await phone();
+    await page.getByRole('heading', { name: 'Add a folder to fill your library' }).waitFor(); await shot('first');
+    await addFolder(page, 'hello'); await page.getByText('That is not a Drive folder link').waitFor();
+    await addFolder(page, 'PRIVATE'); await page.getByText('Google cannot open this folder').waitFor();
+    await addFolder(page, 'EMPTY'); await page.getByText('No audio found in this folder').waitFor();
+    await addFolder(page, 'LIB', 'My books');
+    await button(page, /^Dracula/).waitFor(); await button(page, /^গল্পগুচ্ছ/).waitFor(); await shot('library'); await fits(page, 'library');
+    await page.getByLabel('Search books').fill('frank'); assert.equal(await page.locator('.card').count(), 1);
+    await page.getByLabel('Search books').fill('zzz'); await page.getByText('No books match').waitFor(); await button(page, 'Clear search and filters').click();
+    await page.getByLabel('Genre').selectOption('Horror'); assert.equal(await page.locator('.card').count(), 2); await page.getByLabel('Genre').selectOption('');
+    await button(page, /^Dracula/).click(); assert.deepEqual(await page.locator('.part b').allInnerTexts(), ['Part 1', 'Part 2', 'Part 10']); await shot('book'); await fits(page, 'book');
+    await button(page, 'Add to favourites').click(); await page.goBack();
+    await button(page, 'Favourites').click(); assert.equal(await page.locator('.card').count(), 1);
+    await page.reload(); await button(page, /^Dracula.*favourite/).waitFor();
+    fake.down = true; await button(page, 'Folders').click(); await button(page, 'Check My books for new books').click(); await page.getByText('No answer from Google').waitFor({ timeout: 25000 });
+    await button(page, 'Library').click(); await button(page, /^Dracula/).waitFor(); assert.equal(await page.locator('.card').count(), 3, 'a failed check keeps the library');
+  },
+  async 'playing moves to the next part and remembers the place'() {
+    const { page, shot } = await phone(); await addFolder(page, 'LIB', 'My books');
+    await button(page, /^Dracula/).click(); await button(page, 'Start listening').click();
+    const player = page.getByRole('dialog', { name: 'Player' }); await player.waitFor(); await button(player, 'Pause').waitFor(); await shot('player');
+    await player.getByText('2 of 3').waitFor(); await player.getByText(/^0:0[1-9]$/).waitFor();
+    await button(player, /^Speed/).click(); await button(player, '1.5×').click(); await button(player, 'Speed 1.5×').waitFor();
+    await button(player, 'Sleep timer').click(); await button(player, '15 min').click(); await button(player, /^Sleep 15/).waitFor(); await shot('sleep');
+    await button(player, 'Forward 15 seconds').click(); await button(player, 'Pause').click();
+    await page.goBack(); await player.waitFor({ state: 'hidden' }); await button(page, 'Open player').waitFor(); await shot('mini');
+    await page.goto(BASE); await page.reload(); await page.getByText(/^Part 2 of 3/).first().waitFor(); await shot('continue');
+    await button(page, 'Resume').click(); await button(page, 'Open player for Dracula').click(); await button(player, 'Pause').waitFor();
+    assert.ok(await page.waitForFunction(() => document.querySelector('audio').currentTime > 14), 'continues where it stopped');
+  },
+  async 'download, play without internet, remove a folder'() {
+    const { page, fake, context, shot } = await phone(); await addFolder(page, 'LIB', 'My books');
+    await button(page, /^Frankenstein/).click(); await button(page, 'Download book').click(); await button(page, 'Remove download').waitFor();
+    await button(page, 'Downloads').click(); await page.getByText('1 of 1 parts').waitFor(); await shot('downloads'); await fits(page, 'downloads');
+    fake.down = true; await context.setOffline(true); await button(page, 'Library').click(); await page.getByText('No internet.').waitFor(); await shot('offline');
+    await button(page, /^Dracula/).click(); assert.ok(await button(page, 'Start listening').isDisabled()); await page.goBack();
+    await button(page, /^Frankenstein/).click(); await button(page, 'Start listening').click();
+    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.3); assert.match(await page.evaluate(() => document.querySelector('audio').src), /^blob:/);
+    await page.goBack(); await button(page, 'Folders').click(); await shot('folders'); await fits(page, 'folders');
+    await button(page, 'Remove My books').click(); await button(page, 'Remove, keep downloads').click(); await button(page, 'Library').click();
+    await button(page, /^Frankenstein/).waitFor(); assert.equal(await page.locator('.card').count(), 1);
+  },
+  async 'small and dark phones'() {
+    const small = await phone({ viewport: { width: 320, height: 568 } }); await addFolder(small.page, 'LIB', 'My books');
+    await button(small.page, /^Dracula/).click(); await fits(small.page, 'small book'); await button(small.page, 'Start listening').click(); await button(small.page, 'Next part').waitFor();
+    assert.deepEqual(await small.page.evaluate(() => { const d = document.querySelector('dialog'); return [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight]; }), [0, 0], 'player fits a small phone'); await small.shot('small');
+    const dark = await phone({ colorScheme: 'dark' }); await addFolder(dark.page, 'LIB', 'My books'); await button(dark.page, /^Dracula/).waitFor(); await dark.shot('dark');
+  },
+};
+export { addFolder, button, phone };
+const only = process.argv[2];
+const results = await Promise.all(Object.entries(tests).filter(([n]) => !only || n.includes(only)).map(async ([name, run]) => {
+  try { await run(); console.log('ok  ', name); return true; } catch (e) { console.log('FAIL', name, '\n', e.stack.split('\n').slice(0, 14).join('\n')); return false; }
+}));
+await browser.close(); server.close();
+if (errors.length) console.log('Page errors:', errors);
+if (results.includes(false) || errors.length) process.exit(1);
+console.log(`${results.length} browser tests passed`);

@@ -1,0 +1,55 @@
+import { useState } from 'react';
+import { drawnCover } from '../covers';
+import { actions, useStore } from '../store';
+import { day } from './format';
+import { Art, Icon, IconButton, Tip } from './parts';
+import { go } from './route';
+
+const iphoneBrowser = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches;
+
+function AddFolder() {
+  const [link, setLink] = useState(''), [name, setName] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); if (busy) return;
+    setBusy(true); setError('');
+    const problem = await actions.addSource(link, name);
+    setBusy(false);
+    if (problem) setError(problem); else { setLink(''); setName(''); go('library'); }
+  }
+  return <form onSubmit={e => void submit(e)} noValidate>
+    {iphoneBrowser && <Tip>Install the app first: tap Share, then Add to Home Screen. The installed app keeps its own library.</Tip>}
+    <label>Google Drive folder link<input inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="https://drive.google.com/drive/folders/…" value={link} onChange={e => setLink(e.target.value)} aria-invalid={!!error} aria-describedby="add-error" /></label>
+    <p className="err" id="add-error" role="alert">{error}</p>
+    <label>Name for this folder<input autoComplete="off" placeholder="Uses the Drive name if empty" value={name} onChange={e => setName(e.target.value)} /></label>
+    <button className="btn main" aria-disabled={busy}>{busy ? 'Reading the folder…' : 'Check and add folder'}</button>
+    <div><h2>Getting the link</h2><ol><li>Open the folder in Google Drive and tap Share.</li><li>Set General access to “Anyone with the link”, Viewer.</li><li>Tap Copy link and paste it here.</li></ol></div>
+  </form>;
+}
+
+const WELCOME = 'Add a folder to fill your library';
+export const AddFirstFolder = () => <>
+  <div className="first"><Art drawn={{ ...drawnCover(''), colours: ['#232b5c', '#ffffff', '#f5bd12', '#4a57a8'], motif: 'sun' }} /><h1>{WELCOME}</h1></div>
+  <AddFolder />
+</>;
+
+export function Folders() {
+  const s = useStore(), [removing, setRemoving] = useState('');
+  const remove = (id: string, keep: boolean) => { setRemoving(''); void actions.removeSource(id, keep); };
+  return <>
+    <div className="top"><h1>Folders</h1></div>
+    {s.sources.length > 0 && <ul className="rows">{s.sources.map(f => {
+      const count = s.books.filter(b => b.sourceIds.includes(f.id)).length, checking = s.checking.has(f.id), problem = s.problems.get(f.id);
+      return <li key={f.id} className="source"><Icon name="folder" />
+        <div><b>{f.name}</b><br /><span className="mut">{count} {count === 1 ? 'book' : 'books'}, {checking ? 'checking now…' : `checked ${day(f.checkedAt)}`}</span></div>
+        <IconButton name="check" label={`Check ${f.name} for new books`} disabled={checking} onClick={() => void actions.refreshSource(f.id)} />
+        <IconButton name="bin" label={`Remove ${f.name}`} aria-expanded={removing === f.id} onClick={() => setRemoving(removing === f.id ? '' : f.id)} />
+        {problem && <p className="err wide" role="alert">{problem}</p>}
+        {removing === f.id && <div className="wide"><p>Remove this folder? Your Drive files are not touched.</p><div className="acts">
+          <button type="button" className="btn" onClick={() => remove(f.id, true)}>Remove, keep downloads</button>
+          <button type="button" className="btn" onClick={() => remove(f.id, false)}>Remove both</button>
+          <button type="button" className="btn" onClick={() => setRemoving('')}>Cancel</button></div></div>}
+      </li>;
+    })}</ul>}
+    <section><h2>Add a folder</h2><AddFolder /></section>
+  </>;
+}
