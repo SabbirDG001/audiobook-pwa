@@ -16,7 +16,7 @@ An installable, offline audiobook player for the owner and friends. Google Drive
 1. `spike/lockscreen/` is done. On the owner's iPhone, saved audio moved to the next part while locked, including after a 15-minute part. Findings are in `docs/design.md`.
 2. `spike/drive/` is done. On the owner's Android phone an API key could list, stream (also while locked) and download. No Google sign-in needed. Findings are in `docs/design.md`.
 3. The app is built in `src/` from `docs/superpowers/plans/2026-12-25-audacity-app.md`, which the owner approved. Tests: `npm test` and `npm run e2e`.
-4. Not live yet. Publishing needs the `DRIVE_API_KEY` secret, Pages set to GitHub Actions, and the owner's OK to push to `main`. Then the owner checks it on both phones.
+4. Live since 25 December 2026 at https://sabbirahamadsiam.dpdns.org/audiobook-pwa/. A push to `main` tests and publishes it; ask the owner first, and run `npm run e2e` before. Still open: the owner's check on both phones (Task 8, Step 7 of the plan).
 
 ## Rules
 - Never commit an API key, a Drive link or anyone's audio. The repo is public.
