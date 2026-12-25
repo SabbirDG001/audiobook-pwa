@@ -1,4 +1,4 @@
-# Design (waiting for the owner's approval)
+# Audacity: design (approved 25 December 2026)
 
 **Why:** listen to a personal audiobook collection anywhere, including without internet, and let friends use the same app with their own or shared folders.
 
@@ -55,6 +55,5 @@ Preview: [`docs/prototype/`](prototype/). It is throwaway, with sample books and
 Uploading to Drive, accounts, syncing between phones, a book store.
 
 ## Needed from the owner
-- Approval of this design and the look.
-- An app name.
-- After approval: a restricted Drive API key, stored as a GitHub secret, and one shared test folder. Never in the repo or in chat.
+- The result of the Drive test (`spike/drive/`), run on a phone with a restricted API key and a shared folder.
+- Before launch: the same key stored as a GitHub secret. Never in the repo or in chat.

@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Google Drive test</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="../lockscreen/icon-180.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1220);--soft:light-dark(#f2edf5,#2a1f32);--line:light-dark(#857591,#7d6b89);--ink:light-dark(#24122e,#f6eff9);--mut:light-dark(#655470,#bdaec6);--ok:light-dark(#17663a,#8be0a8);--bad:light-dark(#a81c2b,#ff9c9c)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:36rem;margin:auto;padding:24px 20px 56px}h1{font-size:1.7rem;line-height:1.15;margin:0 0 8px}h2{font-size:1.15rem;margin:32px 0 6px}p{margin:0 0 12px}.mut{color:var(--mut)}
+label{display:grid;gap:6px;font-weight:600;margin-top:14px}input,select{font:inherit;color:inherit;width:100%;height:50px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg)}
+button{font:inherit;font-weight:650;width:100%;min-height:50px;margin-top:12px;border-radius:12px;border:1.5px solid var(--line);background:none;color:inherit}button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}button:disabled{opacity:.45}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.res{padding:12px 14px;border-radius:12px;background:var(--soft);margin-top:12px;overflow-wrap:anywhere}.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;background:var(--soft);border-radius:12px;padding:12px;max-height:20rem;overflow:auto}
+</style></head><body><main>
+<h1>Does Google Drive work for the app?</h1>
+<p class="mut">Your key and link are saved only on this phone and sent only to Google. The log leaves out the key, the link and all names.</p>
+<label>Google Drive API key<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label>Shared folder link<input id="link" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://drive.google.com/drive/folders/…"></label>
+
+<h2>1. Read the folder</h2>
+<button id="scan" class="main">Read folder</button>
+<div class="res" id="r1" role="status">Not run yet.</div>
+<label>Book to test<select id="book" disabled><option>Read the folder first</option></select></label>
+
+<h2>2. Stream while locked</h2>
+<p>Plays the last 40 seconds of the first part, then moves to the next part. Tap, lock the phone, wait one minute, unlock.</p>
+<button id="stream" class="main" disabled>Start streaming test</button>
+<div class="res" id="r2" role="status">Not run yet.</div>
+
+<h2>3. Download the book</h2>
+<p>Saves every part, one at a time. Use Wi-Fi and keep this page open.</p>
+<button id="down" class="main" disabled>Download book</button>
+<div class="res" id="r3" role="status">Not run yet.</div>
+<button id="saved" disabled>Play a saved part</button>
+
+<h2>Log</h2><pre id="log"></pre>
+<button id="copy">Copy log</button><button id="clear">Clear log</button><button id="forget">Delete key, link and saved audio</button>
+<audio id="a" playsinline preload="auto"></audio>
+</main><script src="app.js"></script></body></html>
