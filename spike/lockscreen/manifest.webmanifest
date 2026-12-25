@@ -1,0 +1,1 @@
+{"name":"Lock screen audio test","short_name":"Audio test","start_url":"./","scope":"./","display":"standalone","background_color":"#f6f4ee","theme_color":"#16302b","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]}
